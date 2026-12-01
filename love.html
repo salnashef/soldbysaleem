@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Trip Countdown</title>
+<title>Our Timeline</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -76,10 +76,7 @@
 </style>
 </head>
 <body>
-  <h1>Countdown</h1>
-  <div class="wrap" id="countdowns"></div>
-
-  <h2>Counting up</h2>
+  <h1>Counting up</h1>
   <div class="wrap" id="countups"></div>
 
   <button class="snap" id="snapBtn" type="button">Save as image</button>
@@ -95,12 +92,6 @@
   // Pacific dates in October are on daylight time (UTC-7); Nov 18 is standard time (UTC-8).
   // Amman in Sep/Oct 2006 and 2008 was on summer time (UTC+3).
   const ITEMS = [
-    { id: "trip", type: "down", accent: "#f2a65a", label: "Travelling",
-      date: "Wednesday, November 18, 2026", at: "2026-11-18T00:00:00-08:00",
-      done: "Travel day is here. Safe travels." },
-    { id: "herback", type: "down", flip: true, accent: "#5ab0f2", label: "She comes back from travelling",
-      afterLabel: "Since she came back from travelling",
-      date: "Saturday, November 28, 2026", at: "2026-11-28T00:00:00-08:00" },
 
     { id: "saw", type: "up", accent: "#e8b84a", label: "First time I saw her in my life",
       date: "October 4, 2006 · 11:00 AM", at: "2006-10-04T11:00:00+03:00" },
@@ -238,12 +229,7 @@
     ctx.fillStyle = "#0f1419"; ctx.fillRect(0, 0, W, H);
 
     let y = 120;
-    ctx.fillStyle = "#8b98a6"; ctx.font = "500 26px Inter, system-ui, sans-serif";
-    ctx.textAlign = "center"; ctx.fillText("COUNTDOWN", W / 2, y - 30);
-    const downs = ITEMS.filter(i => i.type === "down"), ups = ITEMS.filter(i => i.type === "up");
-    downs.forEach(it => { drawCard(ctx, x, y, w, cardH, it, now); y += cardH + gap; });
-
-    y += 50;
+    const ups = ITEMS.filter(i => i.type === "up");
     ctx.fillStyle = "#8b98a6"; ctx.font = "500 26px Inter, system-ui, sans-serif";
     ctx.textAlign = "center"; ctx.fillText("COUNTING UP", W / 2, y - 30);
     ups.forEach(it => { drawCard(ctx, x, y, w, cardH, it, now); y += cardH + gap; });
