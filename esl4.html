@@ -157,6 +157,36 @@
   <div id="group-students"></div>
 </div>
 
+<div id="second-prog-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#f3f0ff; border-radius:5px; border-left:4px solid #534AB7;">
+  <div class="field-row">
+    <div>
+      <label for="second-prog">Program 2 <span class="field-hint">(Halifax, same student)</span></label>
+      <select id="second-prog" onchange="updateSecondProgram()">
+        <option value="">None</option>
+        <option value="UCP 400">University College Pathway 400</option>
+      </select>
+    </div>
+    <div id="second-weeks-wrap" style="display:none;">
+      <label for="second-weeks">Program 2 weeks</label>
+      <input type="number" id="second-weeks" min="1" value="10">
+    </div>
+  </div>
+  <div id="third-prog-row" class="field-row" style="display:none;">
+    <div>
+      <label for="third-prog">Program 3 <span class="field-hint">(optional)</span></label>
+      <select id="third-prog" onchange="updateSecondProgram()">
+        <option value="">None</option>
+        <option value="UCP 500">University College Pathway 500</option>
+      </select>
+    </div>
+    <div id="third-weeks-wrap" style="display:none;">
+      <label for="third-weeks">Program 3 weeks</label>
+      <input type="number" id="third-weeks" min="1" value="10">
+    </div>
+  </div>
+  <div id="second-prog-hint" class="field-hint" style="display:none;">Programs run one after another. Registration is charged once; materials and insurance are added for each extra program. The discount % also applies to each extra program's tuition; the flat promo discount applies to program 1 only.</div>
+</div>
+
 <div class="field-row" id="free-weeks-row">
   <div>
     <label>Free weeks (promotional)</label>
@@ -999,9 +1029,10 @@ function handleSchoolChange() {
 /* Current onshore promotion. The guide shows the tiers; the sales rep enters
    the amount (or clicks "Use promo amount"). Tiers are by course length. */
 const PROMO = {
-  name: "Black Friday Promotion",
-  start: "2026-11-16",
-  end:   "2026-11-30",
+  name: "Holiday Season Discount",
+  start: "2026-12-01",
+  end:   "2026-12-28",
+  validity: "Promotion valid for bookings until December 28th, 2026",
   tiers: [               /* minimum weeks -> extra amount off tuition */
     { weeks:16, amount:200, label:"16-week+ courses" },
     { weeks:12, amount:150, label:"12-week courses" },
@@ -1030,7 +1061,7 @@ function updatePromoGuide() {
   const weeks   = parseInt(document.getElementById("duration").value) || 0;
   const tier    = promoTierFor(weeks);
   const active  = promoIsActive();
-  let html = '<div style="font-weight:bold; color:#f0c419; margin-bottom:4px;">' + PROMO.name + ' - ' + promoDateRange() +
+  let html = '<div style="font-weight:bold; color:#f0c419; margin-bottom:4px;">' + PROMO.name + ' - ' + PROMO.validity +
              (active ? ' <span style="background:#2e7d32; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">ACTIVE</span>'
                      : ' <span style="background:#777; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">NOT ACTIVE TODAY</span>') +
              '</div><table style="width:100%; min-width:0; margin:0; border-collapse:collapse; font-size:12px;">';
@@ -1232,6 +1263,7 @@ function updateCampusDropdown() {
 
 function handleCampusChange() {
   updateProgramTypeDropdown();
+  updateSecondProgram();
 }
 
 function updateExtrasDropdowns() {
@@ -1718,7 +1750,8 @@ function calculateGeneric(prog) {
   const i20Note     = i20Auto ? "Flat, courses over " + I20_AUTO_WEEKS + " weeks" : "Flat";
   const custodian   = country === "Canada" ? custodianFee : 0;
 
-  const total = tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
+  const extraProgList = ccProg ? [] : extraProgramsFor(country, campus, cat, optOutIns, Math.max(0, Math.min(discountInput, 100)));
+  const total = extraProgList.reduce(function(a, x) { return a + x.total; }, 0) + tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
     + accomAppFee + accomAmenities
     + dietFee + supplementFee + insFee + transferFee + electiveFee + lessonsFee
     + custodian + i20Fee + changeFee + ieltsExamFee;
@@ -1737,7 +1770,7 @@ function calculateGeneric(prog) {
     extraDiscountNote:extraDiscountNote,
     promoDiscountAmount:promoDiscountAmount, promoNote:promoNote,
     tuitionFinal:tuitionFinal,
-    regFee:regFee, matTotal:matTotal, matNote:matNote,
+    regFee:regFee, matTotal:matTotal, matNote:matNote, extraProgs:extraProgList,
     accomName:accom.name, accomRate:accom.rate, accomUnit:accom.unit, accomWeeks:accomWeeks,
     billedUnits:billedUnits, accomBase:accomBase, accomMonths:accomMonths, accomLeftWeeks:accomLeftWeeks,
     accomMonthlyRate:accom.monthlyRate || 0,
@@ -1773,22 +1806,89 @@ function formatQuoteDate(iso) {
   return d.toLocaleDateString("en-CA", { weekday:"short", day:"numeric", month:"long", year:"numeric" });
 }
 
+/* =========================================================================
+   SECOND PROGRAM (Halifax): the same student continues into a second program,
+   e.g. General English then UCP. Program 2 adds its own tuition, materials and
+   insurance; registration, accommodation and other fees stay with program 1.
+   ========================================================================= */
+const SECOND_PROGRAM_CAMPUSES = ["Halifax"];
+function secondProgramAvailable() {
+  return document.getElementById("country").value === "Canada" &&
+         SECOND_PROGRAM_CAMPUSES.indexOf(document.getElementById("campus").value) !== -1 &&
+         !isJunior() && !isCareerCollege();
+}
+function updateSecondProgram() {
+  const wrap = document.getElementById("second-prog-wrap");
+  if (!wrap) return;
+  const avail = secondProgramAvailable();
+  wrap.style.display = avail ? "block" : "none";
+  const p2 = document.getElementById("second-prog"), p3 = document.getElementById("third-prog");
+  if (!avail) { p2.value = ""; p3.value = ""; }
+  if (!p2.value) p3.value = "";               /* program 3 only follows a program 2 */
+  document.getElementById("second-weeks-wrap").style.display = p2.value ? "block" : "none";
+  document.getElementById("third-prog-row").style.display    = p2.value ? "grid"  : "none";
+  document.getElementById("third-weeks-wrap").style.display  = p3.value ? "block" : "none";
+  document.getElementById("second-prog-hint").style.display  = p2.value ? "block" : "none";
+}
+/* One extra program's figures (tuition, materials, insurance) */
+function extraProgramFigures(n, prog, weeks, country, campus, cat, optOutIns, discPct) {
+  /* UCP has one published (block) price with no onshore rate, so extra programs
+     are always priced at that price; the discount % is then taken off it */
+  const pp  = programPricing(prog, country, campus, specialPrograms[prog] ? "offshore" : cat, weeks);
+  const mat = calculateMaterialFee(country, campus, weeks);
+  const matTotal = pp.materialsOverride !== null && pp.materialsOverride !== undefined ? pp.materialsOverride : mat.total;
+  const insFee   = optOutIns ? 0 : weeks * 7 * insuranceRates[country];
+  return {
+    n:n, prog:prog, label:(programLabels[prog] || prog), weeks:weeks,
+    tuitionBefore:pp.tuition, discPct:discPct || 0, discAmount:pp.tuition * ((discPct || 0) / 100),
+    tuition:pp.tuition * (1 - (discPct || 0) / 100),
+    tuitionNote:pp.rateNote || (money(pp.rate, country) + "/wk x " + weeks + " wks"),
+    matTotal:matTotal, matNote:pp.materialsNote || mat.note, insFee:insFee,
+    insNote:money(insuranceRates[country], country) + "/day x " + (weeks * 7) + " days",
+    total:pp.tuition * (1 - (discPct || 0) / 100) + matTotal + insFee
+  };
+}
+/* Program 2 (UCP 400) and optional program 3 (UCP 500) for this student */
+function extraProgramsFor(country, campus, cat, optOutIns, discPct) {
+  if (!secondProgramAvailable()) return [];
+  const out = [];
+  const p2 = document.getElementById("second-prog").value;
+  const w2 = parseInt(document.getElementById("second-weeks").value) || 0;
+  if (!p2 || w2 < 1) return out;
+  out.push(extraProgramFigures(2, p2, w2, country, campus, cat, optOutIns, discPct));
+  const p3 = document.getElementById("third-prog").value;
+  const w3 = parseInt(document.getElementById("third-weeks").value) || 0;
+  if (p3 && w3 >= 1) out.push(extraProgramFigures(3, p3, w3, country, campus, cat, optOutIns, discPct));
+  return out;
+}
+function extraProgs(dd) { return (dd && dd.extraProgs) || []; }
+function sumExtra(dd, k) { return extraProgs(dd).reduce(function(a, x) { return a + x[k]; }, 0); }
+/* Commissionable tuition: program 1 after discounts plus program 2 tuition */
+function commissionableTuition(dd) { return dd.tuitionFinal + sumExtra(dd, "tuition"); }
+/* Study weeks across both programs (without free weeks) */
+function studyWeeks(dd) { return (parseInt(dd.duration) || 0) + sumExtra(dd, "weeks"); }
+
 /* Shared quote header lines, used by screen, PDF, copy HTML and copy text */
 function quoteHeaderRows(d, extra) {
   const hsDur = d.accomWeeks;
   const freeWeeks = d.junior ? 0 : (parseInt(document.getElementById("free-weeks").value) || 0);
-  const totalWeeks = parseInt(d.duration) + freeWeeks;
+  const totalWeeks = studyWeeks(d) + freeWeeks;
   
   let durationText = d.duration + " weeks";
   if (freeWeeks > 0) {
     durationText = d.duration + " weeks + " + freeWeeks + " FREE";
   }
+  if (extraProgs(d).length) durationText = "Program 1: " + durationText +
+    extraProgs(d).map(function(x) { return " | Program " + x.n + ": " + x.weeks + " weeks"; }).join("") +
+    " (" + studyWeeks(d) + " weeks of study)";
   
   const rows = [];
   /* Junior has no offshore/onshore split - the category selector is hidden for it */
   if (!d.junior) rows.push(["Category", d.cat.toUpperCase()]);
   rows.push(["School", d.school]);
   if (extra && extra.programsCompared) rows.push(["Programs compared", extra.programsCompared]);
+  else if (extraProgs(d).length) rows.push(["Programs", "1. " + d.progLabel +
+    extraProgs(d).map(function(x) { return "  then  " + x.n + ". " + x.label; }).join("")]);
   else rows.push(["Program", d.progLabel]);
   rows.push(
     ["Campus",            d.campus + ", " + d.country],
@@ -1902,7 +2002,7 @@ let showNetAgent = false;
 function netCommissionRate() {
   return parseFloat((document.getElementById("commission") || {}).value) || 0;
 }
-function netAgentOf(dd) { return dd.total - dd.tuitionFinal * (netCommissionRate() / 100); }
+function netAgentOf(dd) { return dd.total - commissionableTuition(dd) * (netCommissionRate() / 100); }
 function netAgentLabel() { return "Net (Agent)"; }
 function netAgentNote()  { return "Total less " + netCommissionRate() + "% agent commission on tuition"; }
 function updateNetButton() {
@@ -1940,7 +2040,7 @@ function quoteNotes(d, g) {
   }
   const promoUsed = d.promoDiscountAmount > 0 || (g && g.students.some(function(st) { return st.d && st.d.promoDiscountAmount > 0; }));
   if (promoUsed) {
-    notes.push(PROMO.name + " valid " + promoDateRange() + " only.");
+    notes.push(PROMO.name + ": " + PROMO.validity + ".");
   }
   if (!g || g.count < 2) notes.push("This price is for one student only.");
   else notes.push("Each price above is for one student. The group total covers " + (g.count === 2 ? "both students." : "all " + g.count + " students."));
@@ -1984,7 +2084,17 @@ function buildFeeRows(d) {
   if (d.regFee > 0) add("Registration / enrolment", d.regFee, d.junior ? "Registration for individuals" : "Flat");
   else if (d.isExtension) add("Registration / enrolment", 0, "Waived - course extension");
   /* Junior packages include course materials in the package price */
-  if (!d.junior) add("Course materials", d.matTotal, d.matNote);
+  if (!d.junior) add(extraProgs(d).length ? "Course materials (program 1)" : "Course materials", d.matTotal, d.matNote);
+  extraProgs(d).forEach(function(x) {
+    add("Program " + x.n + " tuition - " + x.label, x.tuitionBefore, x.tuitionNote);
+    if (x.discAmount > 0) {
+      add("Program " + x.n + " discount (" + fmtPct(x.discPct) + "%)", x.discAmount,
+          fmtPct(x.discPct) + "% off " + money(x.tuitionBefore, d.country), true);
+      add("Program " + x.n + " tuition (after discount)", x.tuition, "");
+    }
+    add("Program " + x.n + " materials", x.matTotal, x.matNote);
+    if (x.insFee > 0) add("Program " + x.n + " insurance", x.insFee, x.insNote);
+  });
   if (d.accomBase > 0) {
     let aNote = money(d.accomRate, d.country) + "/" + d.accomUnit + " x " + d.billedUnits + " " + d.accomUnit + (d.billedUnits === 1 ? "" : "s");
     if (d.accomMonths > 0) {
@@ -2260,10 +2370,11 @@ function agentFigures(rate, enrol) {
   const g = lastGroup || buildQuoteGroup(d);
   const rows = g.students.map(function(st) {
     const dd    = st.d;
-    const weeks = dd.duration || lastDuration || 1;
-    const comm  = dd.tuitionFinal * (rate / 100);
-    return { n:st.n, label:studentHeading(st), country:dd.country, tuition:dd.tuitionFinal, comm:comm,
-             total:dd.total, net:dd.total - comm, weeks:weeks, asp:(dd.tuitionFinal - comm + enrol) / weeks };
+    const weeks = studyWeeks(dd) || lastDuration || 1;
+    const tuit  = commissionableTuition(dd);
+    const comm  = tuit * (rate / 100);
+    return { n:st.n, label:studentHeading(st), country:dd.country, tuition:tuit, comm:comm,
+             total:dd.total, net:dd.total - comm, weeks:weeks, asp:(tuit - comm + enrol) / weeks };
   });
   const sum = function(k) { return rows.reduce(function(a, r) { return a + r[k]; }, 0); };
   const grp = { comm:sum("comm"), net:sum("net"), weeks:sum("weeks"),
@@ -2949,6 +3060,11 @@ function clearForm() {
   document.getElementById("discount").value          = 0;
   document.getElementById("promo-discount").value    = 0;
   document.getElementById("student-name").value      = "";
+  document.getElementById("second-prog").value       = "";
+  document.getElementById("third-prog").value        = "";
+  document.getElementById("second-weeks").value      = 10;
+  document.getElementById("third-weeks").value       = 10;
+  updateSecondProgram();
   document.getElementById("student-count").value     = "1";
   document.getElementById("group-mode").value        = "same";
   renderGroupStudents();
@@ -4267,7 +4383,7 @@ function showTemplateEmail() {
   const popularProgramme = popularProgrammeName(country);
   const duration = document.getElementById("duration").value;
   const freeWeeks = document.getElementById("free-weeks").value;
-  const totalWeeks = parseInt(duration) + parseInt(freeWeeks);
+  const totalWeeks = parseInt(duration) + parseInt(freeWeeks) + sumExtra(lastCalcData, "weeks");
   
   const modal = document.getElementById("info-modal");
   const content = document.getElementById("modal-content");
@@ -4531,7 +4647,7 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
   const popularProgramme = popularProgrammeName(country);
   const duration = document.getElementById("duration").value;
   const freeWeeks = document.getElementById("free-weeks").value;
-  const totalWeeks = parseInt(duration) + parseInt(freeWeeks);
+  const totalWeeks = parseInt(duration) + parseInt(freeWeeks) + sumExtra(lastCalcData, "weeks");
   
   let freeWeeksText = "";
   if (freeWeeks > 0) {
@@ -4793,7 +4909,7 @@ function copyRichEmail(plainText) {
    ========================================================================= */
 document.addEventListener("DOMContentLoaded", function() {
   /* extra students' program lists follow the main program list (school/country changes) */
-  new MutationObserver(function() { renderGroupStudents(); })
+  new MutationObserver(function() { renderGroupStudents(); updateSecondProgram(); })
     .observe(document.getElementById("program-type"), { childList:true });
   ["duration","country","campus","student-category"].forEach(function(id) {
     const el = document.getElementById(id);
