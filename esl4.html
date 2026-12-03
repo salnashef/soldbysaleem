@@ -1945,43 +1945,81 @@ function groupCount() {
 function groupMode() {
   return (document.getElementById("group-mode") || {}).value || "same";
 }
+const groupFieldCache = {};
 function renderGroupStudents() {
   const n    = groupCount();
   const mode = groupMode();
   document.getElementById("group-mode-wrap").style.display = n > 1 ? "block" : "none";
   const box  = document.getElementById("group-students");
-  const prev = {};
-  box.querySelectorAll("select").forEach(function(sel) { prev[sel.id] = sel.value; });
+  /* remember entries even while the student rows are hidden */
+  box.querySelectorAll("select, input").forEach(function(el) { groupFieldCache[el.id] = el.value; });
+  const prev = groupFieldCache;
   box.innerHTML = "";
   if (n < 2 || mode !== "different") return;
   const main = document.getElementById("program-type");
-  let html = '<div class="field-row">';
+  const fieldCss = 'width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:10px; background-color:#f9f9f9; color:#333; font-size:13px;';
+  let html = '';
   for (let i = 2; i <= n; i++) {
-    html += '<div><label for="student-prog-' + i + '">Student ' + i + ' program</label>' +
-            '<select id="student-prog-' + i + '">' + main.innerHTML + '</select></div>';
+    html += '<div style="padding:8px 10px 0; margin-bottom:8px; background:#f7f7fb; border-radius:5px; border-left:3px solid #534AB7;">' +
+            '<div style="font-weight:bold; font-size:12px; color:#534AB7; margin-bottom:6px;">Student ' + i + '</div>' +
+            '<div style="display:grid; grid-template-columns:2fr 1.3fr 0.8fr; gap:8px;">' +
+            '<div><label for="student-prog-' + i + '">Program</label><select id="student-prog-' + i + '">' + main.innerHTML + '</select></div>' +
+            '<div><label for="student-start-' + i + '">Start date</label><input type="date" id="student-start-' + i + '" style="' + fieldCss + '"></div>' +
+            '<div><label for="student-weeks-' + i + '">Weeks</label><input type="number" min="1" id="student-weeks-' + i + '" style="' + fieldCss + '"></div>' +
+            '</div></div>';
   }
-  html += '</div>';
   box.innerHTML = html;
   for (let i = 2; i <= n; i++) {
     const sel = document.getElementById("student-prog-" + i);
     const want = prev["student-prog-" + i];
     const ok = want && Array.prototype.some.call(sel.options, function(o) { return o.value === want; });
     sel.value = ok ? want : main.value;
+    document.getElementById("student-start-" + i).value = prev["student-start-" + i] || document.getElementById("start-date").value;
+    document.getElementById("student-weeks-" + i).value = prev["student-weeks-" + i] || document.getElementById("duration").value;
   }
+}
+/* Price one student on their own program, start date and weeks. Every other
+   setting (accommodation, extras, discounts...) is shared with student 1. */
+function calculateForStudent(prog, startISO, weeks) {
+  const sd = document.getElementById("start-date"), du = document.getElementById("duration");
+  const hd = document.getElementById("homestay-duration");
+  const keepStart = sd.value, keepWeeks = du.value, keepAccom = hd ? hd.value : null;
+  try {
+    /* accommodation weeks follow the student's course weeks when student 1's do */
+    if (hd && weeks && parseInt(hd.value) === parseInt(du.value)) hd.value = String(weeks);
+    if (startISO) sd.value = startISO;
+    if (weeks) du.value = String(weeks);
+    return calculateGeneric(prog);
+  } finally {
+    sd.value = keepStart; du.value = keepWeeks;
+    if (hd) hd.value = keepAccom;
+  }
+}
+/* "Start ... | N weeks | End ..." line for a student in a different-programs group */
+function studentSchedule(st, g) {
+  if (!g || g.count < 2 || g.same || !st.start) return "";
+  const free = parseInt((document.getElementById("free-weeks") || {}).value) || 0;
+  const end  = courseEndDate(st.start, (parseInt(st.weeks) || 0) + free);
+  return "Start: " + formatQuoteDate(st.start) + " | " + st.weeks + " weeks" + (free > 0 ? " + " + free + " free" : "") +
+         (end ? " | End: " + formatQuoteDate(end) : "");
 }
 function buildQuoteGroup(d) {
   const n = groupCount();
   if (n < 2) return { count:1, same:true, students:[{ n:1, label:d.progLabel, total:d.total, d:d }], grand:d.total };
   const mode = groupMode();
-  const students = [{ n:1, label:d.progLabel, total:d.total, d:d }];
+  const mainStart = document.getElementById("start-date").value;
+  const mainWeeks = parseInt(document.getElementById("duration").value) || 0;
+  const students = [{ n:1, label:d.progLabel, total:d.total, d:d, start:mainStart, weeks:mainWeeks }];
   for (let i = 2; i <= n; i++) {
-    let di = d;
+    let di = d, start = mainStart, weeks = mainWeeks;
     if (mode === "different") {
       const sel  = document.getElementById("student-prog-" + i);
       const prog = sel ? sel.value : d.prog;
-      di = prog === d.prog ? d : calculateGeneric(prog);
+      start = (document.getElementById("student-start-" + i) || {}).value || mainStart;
+      weeks = parseInt((document.getElementById("student-weeks-" + i) || {}).value) || mainWeeks;
+      di = (prog === d.prog && start === mainStart && weeks === mainWeeks) ? d : calculateForStudent(prog, start, weeks);
     }
-    students.push({ n:i, label:di.progLabel, total:di.total, d:di });
+    students.push({ n:i, label:di.progLabel, total:di.total, d:di, start:start, weeks:weeks });
   }
   const grand = students.reduce(function(a, st) { return a + st.total; }, 0);
   return { count:n, same:mode !== "different", students:students, grand:grand };
@@ -2167,7 +2205,9 @@ function calculateQuote() {
            '</strong> <span class="unit-rate">(' + netAgentNote() + ')</span>';
   }
   const stHead = function(st) {
-    return '<div style="font-weight:bold;color:#534AB7;font-size:1.05em;margin:4px 0 6px;">' + studentHeading(st) + '</div>';
+    const sch = studentSchedule(st, g);
+    return '<div style="font-weight:bold;color:#534AB7;font-size:1.05em;margin:4px 0 ' + (sch ? '2px' : '6px') + ';">' + studentHeading(st) + '</div>' +
+           (sch ? '<div style="font-size:12px;color:#555;margin-bottom:6px;">' + sch + '</div>' : '');
   };
   let body = (g.count > 1 ? stHead(g.students[0]) : "") + screenRows(d);
 
@@ -2559,6 +2599,8 @@ function downloadPDF() {
       y += 4; checkPage(24); hline(y); y += 7;
       doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.setTextColor(50,50,50);
       doc.text(g.count > 1 ? "FEE BREAKDOWN - " + studentHeading(st).toUpperCase() : "FEE BREAKDOWN", margin, y); y += 6;
+      const sch = studentSchedule(st, g);
+      if (sch) { doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(90,90,90); doc.text(sch, margin, y - 1); y += 4; }
       hline(y); y += 5;
 
       doc.setFontSize(9);
@@ -2794,7 +2836,7 @@ function buildSingleQuoteText() {
   });
   lines.push(rule);
   const g = (lastMode === "single" && lastGroup) ? lastGroup : buildQuoteGroup(d);
-  if (g.count > 1) { lines.push(studentHeading(g.students[0]).toUpperCase()); lines.push(rule); }
+  if (g.count > 1) { lines.push(studentHeading(g.students[0]).toUpperCase()); if (studentSchedule(g.students[0], g)) lines.push(studentSchedule(g.students[0], g)); lines.push(rule); }
 
   buildFeeRows(d).forEach(function(r) {
     lines.push(copyRow(r.label, (r.negative ? "-" : "") + money(r.value, d.country), W));
@@ -2807,6 +2849,7 @@ function buildSingleQuoteText() {
   extraStudents(g).forEach(function(st) {
     lines.push(bar);
     lines.push(studentHeading(st).toUpperCase());
+    if (studentSchedule(st, g)) lines.push(studentSchedule(st, g));
     lines.push(rule);
     buildFeeRows(st.d).forEach(function(r) {
       lines.push(copyRow(r.label, (r.negative ? "-" : "") + money(r.value, st.d.country), W));
@@ -2906,6 +2949,11 @@ function buildSingleQuoteHTML() {
 
   const g = (lastMode === "single" && lastGroup) ? lastGroup : buildQuoteGroup(d);
   rows += '<tr><td colspan="2" ' + sectionHd + '>FEE BREAKDOWN' + (g.count > 1 ? ' - ' + studentHeading(g.students[0]) : '') + '</td></tr>';
+  const schRow = function(st) {
+    const sch = studentSchedule(st, g);
+    return sch ? '<tr><td colspan="2" style="padding:4px 14px 8px;color:#555555;font-size:11px;">' + sch + '</td></tr>' : '';
+  };
+  rows += schRow(g.students[0]);
 
   let zebra = false;
   buildFeeRows(d).forEach(function(r) {
@@ -2925,7 +2973,7 @@ function buildSingleQuoteHTML() {
   };
   rows += '<tr><td ' + totalLbl + '>' + totalLabelFor(g) + '</td><td ' + totalVal + '>' + money(d.total, d.country) + '</td></tr>' + netRow(d);
   extraStudents(g).forEach(function(st) {
-    rows += '<tr><td colspan="2" style="padding:8px 14px;background-color:#f3f0ff;font-weight:bold;font-size:12px;color:#534AB7;border-top:2px solid #534AB7;">' + studentHeading(st) + '</td></tr>';
+    rows += '<tr><td colspan="2" style="padding:8px 14px;background-color:#f3f0ff;font-weight:bold;font-size:12px;color:#534AB7;border-top:2px solid #534AB7;">' + studentHeading(st) + '</td></tr>' + schRow(st);
     let zb = false;
     buildFeeRows(st.d).forEach(function(r) {
       const bg = zb ? "background-color:#fafafa;" : "";
@@ -4409,7 +4457,8 @@ function showTemplateEmail() {
     });
     quotationSection += `<hr style="border:none; border-top:1px solid #ddd; margin:10px 0;">`;
     const g = lastGroup || buildQuoteGroup(d);
-    if (g.count > 1) quotationSection += `<div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(g.students[0])}</div>`;
+    const emSch = function(st) { const x = studentSchedule(st, g); return x ? `<div style="color:#555; font-size:11px; margin:-3px 0 6px;">${x}</div>` : ""; };
+    if (g.count > 1) quotationSection += `<div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(g.students[0])}</div>` + emSch(g.students[0]);
 
     /* Every fee line, straight from the same builder the on-screen quote uses. */
     buildFeeRows(d).forEach(function(item) {
@@ -4426,7 +4475,7 @@ function showTemplateEmail() {
     };
     quotationSection += `<strong style="font-size:13px; color:#0077cc;">${totalLabelFor(g)}: ${money(d.total, d.country)}</strong>` + emNet(d);
     extraStudents(g).forEach(function(st) {
-      quotationSection += `<hr style="border:none; border-top:1px solid #ddd; margin:12px 0 8px;"><div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(st)}</div>`;
+      quotationSection += `<hr style="border:none; border-top:1px solid #ddd; margin:12px 0 8px;"><div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(st)}</div>` + emSch(st);
       buildFeeRows(st.d).forEach(function(item) {
         const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, st.d.country);
         const colour = item.negative && item.value > 0 ? "#c0392b" : "#333";
@@ -4665,7 +4714,8 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
     });
     quotationText += `${"-".repeat(50)}\n`;
     const g = lastGroup || buildQuoteGroup(d);
-    if (g.count > 1) quotationText += `${studentHeading(g.students[0]).toUpperCase()}\n${"-".repeat(50)}\n`;
+    const txSch = function(st) { const x = studentSchedule(st, g); return x ? x + "\n" : ""; };
+    if (g.count > 1) quotationText += `${studentHeading(g.students[0]).toUpperCase()}\n` + txSch(g.students[0]) + `${"-".repeat(50)}\n`;
     buildFeeRows(d).forEach(function(item) {
       const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, d.country);
       quotationText += item.label + ": " + amount + (item.note ? " (" + item.note + ")" : "") + "\n";
@@ -4674,7 +4724,7 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
     quotationText += `${totalLabelFor(g)}: ${money(d.total, d.country)}\n`;
     if (showNetAgent) quotationText += `${netAgentLabel()}: ${money(netAgentOf(d), d.country)}\n`;
     extraStudents(g).forEach(function(st) {
-      quotationText += `\n${studentHeading(st).toUpperCase()}\n${"-".repeat(50)}\n`;
+      quotationText += `\n${studentHeading(st).toUpperCase()}\n` + txSch(st) + `${"-".repeat(50)}\n`;
       buildFeeRows(st.d).forEach(function(item) {
         const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, st.d.country);
         quotationText += item.label + ": " + amount + (item.note ? " (" + item.note + ")" : "") + "\n";
