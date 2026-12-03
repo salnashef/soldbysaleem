@@ -60,7 +60,11 @@
     .total-row { background-color: #eef7ff; font-weight: bold; font-size: 13px; }
     .asp-row { background-color: #f3f0ff; font-weight: bold; color: #534AB7; }
     hr { border: 0; border-top: 1px solid #ccc; margin: 16px 0; }
-  </style>
+    .rp-table { width:100%; min-width:560px; border-collapse:collapse; font-size:11.5px; margin-top:4px; }
+  .rp-table th { background:#e67e22; color:#fff; text-align:left; }
+  .rp-table td, .rp-table th { border:1px solid #f0d9b5; padding:5px 6px; text-align:left; vertical-align:top; }
+  .rp-table tr.rp-head td { background:#fdebd0; font-weight:bold; }
+</style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
@@ -223,17 +227,25 @@
 </div>
 
 <div id="promo-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#1f1f1f; border-radius:5px; color:#f2f2f2;">
-  <div class="field-row" style="align-items:end;">
-    <div>
-      <label for="promo-discount" style="color:#f2f2f2;">Promo discount (amount off tuition)</label>
-      <input type="number" id="promo-discount" min="0" step="1" value="0" style="margin-bottom:0;">
-    </div>
-    <div>
-      <button type="button" class="btn" id="promo-apply" onclick="applyPromoSuggestion()" style="margin-bottom:0; background:#f0c419; color:#1f1f1f; font-weight:bold;">Use promo amount</button>
-    </div>
-  </div>
-  <div id="promo-guide" style="margin-top:10px; font-size:12px; line-height:1.6;"></div>
+  <label style="color:#f2f2f2; font-weight:normal; font-size:13px; margin-bottom:0;">
+    <input type="checkbox" id="promo-auto" checked onchange="updatePromoGuide()"> Apply the current promotion automatically <span style="color:#aaa; font-size:11px;">(untick for quotes that don't qualify, e.g. extensions)</span>
+  </label>
+  <div id="promo-guide" style="margin-top:8px; font-size:12px; line-height:1.6;"></div>
 </div>
+
+<details id="regional-wrap" style="margin-bottom:10px; padding:8px 12px; background:#fff8e6; border-radius:5px; border-left:4px solid #e67e22;">
+  <summary style="cursor:pointer; font-weight:bold; font-size:13px; color:#8a4b08;">Regional promotions (password required)</summary>
+  <div id="regional-lock" style="margin-top:8px;">
+    <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:start;">
+      <input type="password" id="regional-pass" placeholder="Password" autocomplete="off"
+             onkeydown="if(event.key==='Enter'){unlockRegional();}"
+             style="width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; background:#f9f9f9; font-size:13px;">
+      <button type="button" class="btn btn-orange" style="width:auto; margin:0;" onclick="unlockRegional()">Unlock</button>
+    </div>
+    <div id="regional-msg" class="field-hint" style="margin-top:4px;"></div>
+  </div>
+  <div id="regional-content" style="display:none; margin-top:8px; max-height:480px; overflow:auto;"></div>
+</details>
 
 <div id="student-type-wrap">
   <label>Student type <span class="field-hint">(minor supplement applies to Canada homestay)</span></label>
@@ -1070,19 +1082,38 @@ function updatePromoGuide() {
     const st  = 'border:none; padding:2px 6px; text-align:left;' + (hit ? ' background:#f0c419; color:#1f1f1f; font-weight:bold;' : ' color:#ddd;');
     html += '<tr><td style="' + st + '">' + cur + ' ' + t.amount + ' extra discount</td><td style="' + st + '">' + t.label + '</td></tr>';
   });
-  html += '</table><div style="margin-top:6px; color:#bbb; font-size:11px;">' +
-          (tier ? weeks + " weeks qualifies for " + cur + " " + tier.amount + " off tuition."
-                : "Courses under 4 weeks do not qualify.") +
+  const auto = (document.getElementById("promo-auto") || {}).checked;
+  let status;
+  if (!auto)        status = "Not applied (switched off for this quote).";
+  else if (!active) status = "Not applied: the promotion is not active today.";
+  else if (!tier)   status = "Not applied: courses under 4 weeks do not qualify.";
+  else              status = '<strong style="color:#f0c419;">Applied automatically: ' + cur + ' ' + tier.amount + ' off tuition for ' + weeks + ' weeks.</strong>';
+  html += '</table><div style="margin-top:6px; color:#bbb; font-size:11px;">' + status +
           ' Taken off tuition after any other discount.</div>';
   document.getElementById("promo-guide").innerHTML = html;
-  const btn = document.getElementById("promo-apply");
-  btn.disabled = !tier;
-  btn.style.opacity = tier ? "1" : "0.5";
-  btn.textContent = tier ? "Use " + cur + " " + tier.amount : "Not eligible";
 }
-function applyPromoSuggestion() {
-  const tier = promoTierFor(parseInt(document.getElementById("duration").value) || 0);
-  document.getElementById("promo-discount").value = tier ? tier.amount : 0;
+/* The promotion amount for a course length, when it applies today */
+function autoPromoAmount(weeks) {
+  const box = document.getElementById("promo-auto");
+  if (box && !box.checked) return 0;
+  if (!promoIsActive()) return 0;
+  const tier = promoTierFor(weeks);
+  return tier ? tier.amount : 0;
+}
+
+/* Regional promotions reference (Calendar Year 2026 ESL NA - Regional Promotions).
+   Shown after the password is entered. The page source is not encrypted, so this
+   keeps the table out of casual view rather than truly securing it. */
+const REGIONAL_PROMOS_B64 = "PGRpdiBzdHlsZT0iZm9udC1zaXplOjEycHg7IGxpbmUtaGVpZ2h0OjEuNTsiPgo8ZGl2IHN0eWxlPSJmb250LXdlaWdodDpib2xkOyBtYXJnaW4tYm90dG9tOjZweDsiPkFsbCBkaXNjb3VudHMgYXBwbGljYWJsZSB0byB0aGUgMjAyNiBncm9zcyBwcmljZSBsaXN0ICh1bmxlc3Mgc3RhdGVkIG90aGVyd2lzZSk6IDIwMjYgRVNMIC0gT0lDQyBHTE9CQUwgR1JPU1MgUFJJQ0UgTElTVDwvZGl2Pgo8dGFibGUgY2xhc3M9InJwLXRhYmxlIj4KPHRyPjx0aD5NYXJrZXQ8L3RoPjx0aD5Qcm9tbzwvdGg+PHRoPk5vdGVzICZhbXA7IGV4dHJhczwvdGg+PHRoPlZhbGlkIGRhdGU8L3RoPjwvdHI+Cjx0cj48dGQ+QUxMIFJFR0lPTlMgLSBGT1IgU1RVREVOVFMgSU4gQ0FOQURBPC90ZD48dGQ+MjAgbGVzc29ucyA9IENBRCAxODU8YnI+MjYgbGVzc29ucyA9IENBRCAyMTA8YnI+MzAgbGVzc29ucyA9IENBRCAyMzA8YnI+TWF0ZXJpYWxzID0gMS02IHdlZWtzICQ3MCwgNyB3ZWVrcysgJDEwIHBlciB3ZWVrPC90ZD48dGQ+T2ZmZXIgdmFsaWQgZm9yIHN0dWRlbnRzIGN1cnJlbnRseSBpbiBDYW5hZGEsIGZyb20gb25zaG9yZSAmYW1wOyBvZmZzaG9yZSBhZ2VudHMgYW5kIEQyQy4gSXQgY2Fubm90IGJlIHVzZWQgaW4gY29uanVuY3Rpb24gd2l0aCBvdGhlciBvZmZlcnMuIFZhbGlkIGZvciBuZXcgYm9va2luZ3MgYW5kIGV4dGVuc2lvbnMgaW4gVG9yb250bywgVmFuY291dmVyIGFuZCBIYWxpZmF4LjwvdGQ+PHRkPlZhbGlkIGZyb20gU2VwdGVtYmVyIDI1dGguIEZvciBib29raW5ncyBtYWRlIGFuZCBjb3Vyc2Ugc3RhcnRzIHVudGlsIERlY2VtYmVyIDI4dGgsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+QUxMIFJFR0lPTlMgLSBGT1IgQ09VUlNFIEVYVEVOU0lPTlMgSU4gVVNBPC90ZD48dGQ+TU9STklORyAxOC8yMCAoR2VuZXJhbCk8YnI+VVNEIDE5MC93ZWVrIGZvciAxLTMgd2Vla3M8YnI+VVNEIDE3MC93ZWVrIGZvciA0KyB3ZWVrczxicj48YnI+QUZURVJOT09OIDE4LzIwIChBY2FkZW1pYyAvIEVsZWN0aXZlKTxicj5VU0QgMTYwL3dlZWsgZm9yIDEtMyB3ZWVrczxicj5VU0QgMTQwL3dlZWsgZm9yIDQrIHdlZWtzPGJyPk1hdGVyaWFscyA9IDEtNiB3ZWVrcyAkNjAsIDcgd2Vla3MrICQxMCBwZXIgd2VlazwvdGQ+PHRkPk9mZmVyIHZhbGlkIGZvciBzdHVkZW50cyBleHRlbmRpbmcgdGhlaXIgY291cnNlcyBhdCBPSSBOWUMsIGZyb20gb25zaG9yZSAmYW1wOyBvZmZzaG9yZSBhZ2VudHMgYW5kIEQyQy4gSXQgY2Fubm90IGJlIHVzZWQgaW4gY29uanVuY3Rpb24gd2l0aCBvdGhlciBvZmZlcnMuPC90ZD48dGQ+VmFsaWQgZnJvbSBPY3RvYmVyIDV0aC4gRm9yIGJvb2tpbmdzIG1hZGUgYW5kIGNvdXJzZSBzdGFydHMgdW50aWwgRGVjZW1iZXIgMjh0aCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5BTEwgUkVHSU9OUyAtIEJMQUNLIE5PVkVNQkVSPC90ZD48dGQ+Q0FEL1VTRCA1MCBleHRyYSBkaXNjb3VudCBmb3IgNC13ZWVrIGNvdXJzZXM8YnI+Q0FEL1VTRCAxMDAgZXh0cmEgZGlzY291bnQgZm9yIDgtd2VlayBjb3Vyc2VzPGJyPkNBRC9VU0QgMTUwIGV4dHJhIGRpc2NvdW50IGZvciAxMi13ZWVrIGNvdXJzZXM8YnI+Q0FEL1VTRCAyMDAgZXh0cmEgZGlzY291bnQgZm9yIDE2LXdlZWsrIGNvdXJzZXM8L3RkPjx0ZD5EaXNjb3VudHMgYXBwbGljYWJsZSBvbiB0b3Agb2YgY3VycmVudCBvZmZlcnMgZm9yIE5FVyBib29raW5ncyBvbmx5LiBJdCBpcyBjb21wdWxzb3J5IHRvIG1lbnRpb24gcHJvbW8gY29kZTogQkxBQ0tOT1ZFTUJFUiB0byBiZW5lZml0IGZyb20gdGhpcy48L3RkPjx0ZD5Gb3IgYm9va2luZ3MgZnJvbSBOb3ZlbWJlciAxNnRoIHRvIDMwdGguIFN0YXJ0IGRhdGVzIGluIDIwMjYgYW5kIDIwMjcuPC90ZD48L3RyPgo8dHIgY2xhc3M9InJwLWhlYWQiPjx0ZCBjb2xzcGFuPSI0Ij5RNCBDYWxlbmRhciBZZWFyIDIwMjYgT2ZmZXJzIC0gRGlzY291bnRzIG9uIHR1aXRpb24gLSBOZXcgYm9va2luZ3MgZnJvbSBPY3RvYmVyIDFzdCB0byBEZWNlbWJlciAzMXN0LCAyMDI2LCBhbmQgYXJyaXZhbHMgaW4gMjAyNiAmYW1wOyAyMDI3ICh1bmxlc3Mgc3RhdGVkIG90aGVyd2lzZSkuIEZvciBvZmZzaG9yZSBHUlQgLSBkaXNjb3VudHMgYXBwbHkgdG8gYWxsIEVuZ2xpc2ggY291cnNlcywgUGF0aHdheXMsIFVDUCwgRW5nbGlzaCBmb3IgUGFyZW50cy4gRGlzY291bnRzIERPIE5PVCBhcHBseSB0byBwcml2YXRlIGFuZCBzZW1pLXByaXZhdGUgbGVzc29ucyBhbmQgbWljcm8tY3JlZGVudGlhbHMqLjxicj4qVXNlIDIwMjcgZmVlcyBhbmQgZGF0ZXMgZm9yIG1pY3JvLWNyZWRlbnRpYWxzIGluIFZhbmNvdXZlciBhbmQgTllDLjwvdGQ+PC90cj4KPHRyPjx0ZD5ORVcgZm9yIEFMTCBSRUdJT05TITwvdGQ+PHRkPkZyb20gT2N0b2JlciAxc3QsIEVuZ2xpc2ggY291cnNlcyBtYXRlcmlhbCBmZWVzIHdpbGwgYmUgY2hhcmdlZCBhcyBmb2xsb3dzOiBDQU5BREEgMS02IHdlZWtzICQ3MCwgNyB3ZWVrcysgJDEwIHBlciB3ZWVrIChtYXhpbXVtICQ0MDAgcGVyIGNvdXJzZSkuIFVTQSAxLTYgd2Vla3MgJDYwLCA3IHdlZWtzKyAkMTAgcGVyIHdlZWsgKG1heGltdW0gJDMzMCBwZXIgY291cnNlKS4gRmVlcyBmb3IgQ2FuYWRhIGluIENBRCBhbmQgZm9yIFVTQSBpbiBVU0QuPC90ZD48dGQ+RnJvbSBPY3RvYmVyIDFzdCwgdGhlIGZvbGxvd2luZyBtYXRlcmlhbCBmZWVzIGFwcGx5IGZvciBvdGhlciBjb3Vyc2VzOiBNaWNyby1jcmVkZW50aWFscyBtYXRlcmlhbCBmZWVzOiBDQU5BREEgJDExMCBwZXIgNC13ZWVrIGNvdXJzZSwgVVNBICQ2MCBwZXIgMi13ZWVrIGNvdXJzZS4gVUNQIEhhbGlmYXg6ICQyMTAgcGVyIGNvdXJzZS4gRmVlcyBmb3IgQ2FuYWRhIGluIENBRCBhbmQgZm9yIFVTQSBpbiBVU0QuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5DaGluYTwvdGQ+PHRkPjEwJSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPk5PIHByb21vdGlvbiBmb3IgRXZhLCBzaGUgdXNlcyBPTkxZIFRpZXIgMSBwcmljZS48YnI+T25saW5lIHByb2dyYW1zOiBmb3J3YXJkIHRvIE9JREksIHRvIGJlIGNoYXJnZWQgYXMgcGVyIE9JREkgcHJpY2VzIGFuZCAyMCUgY29tbWlzc2lvbi48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkhvbmcgS29uZy9NYWNhdTwvdGQ+PHRkPjIwJSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSBmb3IgQ2FuYWRhIGNvdXJzZXMgZm9yIE1hcGxlIGZvciBPY3RvYmVyIGJvb2tpbmdzLjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+VGFpd2FuPC90ZD48dGQ+Q2FuYWRhOiAzMCUgb2ZmIGdyb3NzIHByaWNlIGxpc3QgKyBmcmVlIHJlZ2lzdHJhdGlvbiBmZWUuIFVTQTogMzAlIG9mZiBncm9zcyBwcmljZSBsaXN0LjwvdGQ+PHRkPkFnZW50IGluY2VudGl2ZSA9IHRvIGJlIGRlZHVjdGVkIGZyb20gdGhlIE5FVCBpbnZvaWNlOjxicj40LTExIHdlZWtzOiBVU0QvQ0FEIDEwMDxicj4xMi0yMyB3ZWVrczogVVNEL0NBRCAyMDA8YnI+MjQrIHdlZWtzOiBVU0QvQ0FEIDMwMDxicj5GcmVlIHJlZ2lzdHJhdGlvbiBmZWUgZm9yIENhbmFkYSBjb3Vyc2VzIGZvciBJRFAsIE9oIFN0dWR5IGFuZCBNYXN0ZXIgZm9yIE9jdG9iZXIgYm9va2luZ3MuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5Lb3JlYTwvdGQ+PHRkPjI1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSB0byBzdHVkZW50cyBhdmFpbGFibGUgZm9yIGZhaXJzIC0gQWxlYyB0byBjb25maXJtIHRvIEFkbWlzc2lvbnMgZWFjaCB0aW1lIGEgd2FpdmVyIGlzIHRvIGJlIGFwcGxpZWQuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5KYXBhbjwvdGQ+PHRkPjI1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+QnJhemlsPC90ZD48dGQ+Q2FuYWRhOiA0MCUgb2ZmIGdyb3NzIHByaWNlIGxpc3QuIFVTQTogMzUlIG9mZiBncm9zcyBwcmljZSBsaXN0LjwvdGQ+PHRkPldhaXZlIG1pbm9yIGZlZSBmb3IgaG9tZXN0YXkuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5NZXhpY288L3RkPjx0ZD5IYWxpZmF4ICZhbXA7IE5ZQzogMzUlIG9mZi4gVmFuY291dmVyICZhbXA7IFRvcm9udG8gNDAlIG9mZiArIDQgZnJlZSB3ZWVrcyBmb3IgY291cnNlcyBvZiAyMCB3ZWVrcysgKG1heGltdW0gMjYgd2Vla3MgLSBubyBQQUwgcmVxdWlyZWQpLjwvdGQ+PHRkPldhaXZlIG1pbm9yIGZlZSBmb3IgaG9tZXN0YXkuPGJyPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSB0byBzdHVkZW50cyBhdmFpbGFibGUgZm9yIGZhaXJzIC0gQ29ubmllIHRvIGNvbmZpcm0gdG8gQWRtaXNzaW9ucyBlYWNoIHRpbWUgYSB3YWl2ZXIgaXMgdG8gYmUgYXBwbGllZC48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkNvbG9tYmlhLCBQZXJ1IGFuZCBvdGhlciBMYXRhbTwvdGQ+PHRkPkhhbGlmYXggJmFtcDsgTllDOiAzNSUgb2ZmLiBWYW5jb3V2ZXIgJmFtcDsgVG9yb250byA0MCUgb2ZmICsgNCBmcmVlIHdlZWtzIGZvciBjb3Vyc2VzIG9mIDIwIHdlZWtzKyAobWF4aW11bSAyNiB3ZWVrcyAtIG5vIFBBTCByZXF1aXJlZCkuPC90ZD48dGQ+V2FpdmUgbWlub3IgZmVlIGZvciBob21lc3RheS48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk1FTkE8L3RkPjx0ZD4zMCUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPlR1cmtpeWU8L3RkPjx0ZD4zNSUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkNJUywgR2VvcmdpYSAmYW1wOyBVa3JhaW5lPC90ZD48dGQ+MzUlIG9mZiBncm9zcyBwcmljZSBsaXN0PC90ZD48dGQ+PC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5WaWV0bmFtPC90ZD48dGQ+MzUlIG9mZiBncm9zcyBwcmljZSBsaXN0PC90ZD48dGQ+PC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5UaGFpbGFuZDwvdGQ+PHRkPjM1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+U291dGggRWFzdCBBc2lhIChPdGhlcik8L3RkPjx0ZD4zNSUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkV1cm9wZTwvdGQ+PHRkPjM1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdC4gRm9yIG5ldyBib29raW5ncyBmcm9tIEp1bHkgMXN0IHdpdGggYXJyaXZhbHMgYnkgRGVjZW1iZXIgMTR0aCAyMDI2IHRoZSBleHRyYXMgYmVsb3cgYXJlIGFwcGxpY2FibGU6PGJyPi0gRW5yb2xtZW50IGZlZSAxMDAlIGNvbW1pc3Npb25hYmxlPC90ZD48dGQ+QWdlbnQgaW5jZW50aXZlID0gYW1vdW50cyB0byBiZSBkZWR1Y3RlZCBmcm9tIHRoZSBORVQgaW52b2ljZTo8YnI+NC0xMSB3ZWVrczogVVNEL0NBRCAxMDA8YnI+MTItMjMgd2Vla3M6IFVTRC9DQUQgMjAwPGJyPjI0KyB3ZWVrczogVVNEL0NBRCAzMDA8L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk9ubGluZSBhZ2VudHM8L3RkPjx0ZD48L3RkPjx0ZD5MYW5ndWFnZSBJbnRlcm5hdGlvbmFsIGFuZCBMYW5ndWFnZWNvdXJzZS5uZXQgYWdlbnRzIHdoaWNoIHJlY3J1aXQgb25saW5lIGZyb20gdmFyaW91cyByZWdpb25zIG5lZWQgdG8gYXBwbHkgdGhlIGRpc2NvdW50IGFjY29yZGluZyB0byB0aGUgbmF0aW9uYWxpdHkgb2YgdGhlIHN0dWRlbnQgKGJvb2tpbmdzIHRvIGJlIGFsbG9jYXRlZCB0byBHbGFkeXMgWWFuZXosIHdpdGggdGhlIGV4Y2VwdGlvbiBvZiBKYXBhbiB3aGljaCBnb2VzIHRvIEF5YWthKS4gVGhleSBzdGlsbCBrZWVwIHRoZSBzcGVjaWFsIGFnZW50IGluY2VudGl2ZXMgZm9yIEV1cm9wZSBvbiBuZXQgaW52b2ljZSBhbmQgdGhlIDEwMCUgY29tbWlzc2lvbmFibGUgZW5yb2xtZW50IGZlZSBpZiB0aGV5IGJvb2sgdG8gc3RhcnQgaW4gMjAyNi48L3RkPjx0ZD48L3RkPjwvdHI+Cjx0cj48dGQ+Q2FuYWRhIE9uc2hvcmUgR1JUIFRlYW08L3RkPjx0ZD4kMjAwIGZvciBNb3JuaW5nIDIwL0FmdGVybm9vbiAyMDxicj4kMjUwIGZvciBTZW1pIElOVCAyNjxicj4kMjc1IGZvciBJTlQgMzA8YnI+JDMwMCBmb3IgSU5UIDQwPC90ZD48dGQ+UHJpY2VzIGFyZSB0aGUgc2FtZSBhcyBEMkMuIEFib3ZlIGRvZXMgbm90IGFwcGx5IHRvIEVuZ2xpc2ggZm9yIFBhcmVudHMgYW5kIFVDUCBQcm9ncmFtIGluIEhhbGlmYXguIFBsZWFzZSBmb2xsb3cgdGhlIEQyQyBQcmljaW5nIGxpbmsgZm9yIHRoZSBmdWxsIGxpc3QgZm9yIG9uc2hvcmUuIFRISVMgRE9FUyBOT1QgQVBQTFkgRk9SIEtPUkVBIGFuZCBKQVBBTiBPTlNIT1JFIEFORCBPRkZTSE9SRS4gVEhFWSBGT0xMT1cgVEhFIE9GRlNIT1JFIERJU0NPVU5UUy48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk5ZQyBMb2NhbCBEMkM8L3RkPjx0ZD5Nb3JuaW5nIDE4LzIwIChHZW5lcmFsKTxicj4kMTkwL3dlZWsgZm9yIDEtMyB3ZWVrczxicj4kMTcwL3dlZWsgZm9yIDQrIHdlZWtzPGJyPjxicj5BZnRlcm5vb24gMTgvMjAgKEFjYWRlbWljIC8gRWxlY3RpdmUpPGJyPiQxNjAvd2VlayBmb3IgMS0zIHdlZWtzPGJyPiQxNDAvd2VlayBmb3IgNCsgd2Vla3M8L3RkPjx0ZD5FeGNlcHRpb25hbGx5IGZyb20gT2N0b2JlciB0byBEZWNlbWJlciwgc3R1ZGVudHMgZnJvbSBvZmZzaG9yZSBhZ2VudHMgZXh0ZW5kaW5nIHRoZWlyIHByb2dyYW1zIGNhbiBiZSBvZmZlcmVkIGxvY2FsIHByaWNlcyBhbmQgYWdlbnRzIGdldCB0aGVpciByZWd1bGFyIGNvbW1pc3Npb24uPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5EMkMgUHJpY2luZyAoTm9ydGggQW1lcmljYSk8L3RkPjx0ZD5EVEMgJmFtcDsgR1JUIE9uc2hvcmUgUHJpY2luZyAyMDI2IC0gZm9yIHN0dWRlbnRzIGFscmVhZHkgb25zaG9yZS4gVEhJUyBET0VTIE5PVCBBUFBMWSBGT1IgS09SRUEgYW5kIEpBUEFOIE9OU0hPUkUgQU5EIE9GRlNIT1JFLiBUSEVZIEZPTExPVyBUSEUgT0ZGU0hPUkUgRElTQ09VTlRTLjwvdGQ+PHRkPlJlZmVycmFsIC0gcmVmZXIgYSBmcmllbmQgYW5kIHJlY2VpdmUgMSBleHRyYSB3ZWVrIChib3RoIGZyaWVuZCBhbmQgY3VycmVudCBzdHVkZW50KS4gTWluaW11bSBib29raW5nIDYgd2Vla3MuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5EaXJlY3QgcGF5bWVudCBmcm9tIHRoZSB3ZWJzaXRlPC90ZD48dGQ+QW55IG9yZ2FuaWMgZGlyZWN0IHBheW1lbnQgZnJvbSB0aGUgd2Vic2l0ZTogaW4gQ2FuYWRhIChpbnRlcm5hdGlvbmFsIG9uc2hvcmUpLCB0aGV5IGZvbGxvdyB0aGUgRFRDL0dSVCBpbnRlcm5hdGlvbmFsIG9uc2hvcmUgcHJpY2luZy4gT3V0c2lkZSBvZiBDYW5hZGEgKGludGVybmF0aW9uYWwgb2Zmc2hvcmUpLCB0aGV5IGZvbGxvdyB0aGUgMjAlIGRpc2NvdW50IG9uIHByaWNpbmcuPC90ZD48dGQ+PC90ZD48dGQ+PC90ZD48L3RyPgo8L3RhYmxlPgo8L2Rpdj4K";
+const REGIONAL_PASS_B64   = "T0kyMDE4";
+function unlockRegional() {
+  const val = (document.getElementById("regional-pass").value || "").trim();
+  const msg = document.getElementById("regional-msg");
+  if (btoa(val) !== REGIONAL_PASS_B64) { msg.textContent = "Incorrect password."; msg.style.color = "#c0392b"; return; }
+  const bytes = Uint8Array.from(atob(REGIONAL_PROMOS_B64), function(c) { return c.charCodeAt(0); });
+  document.getElementById("regional-content").innerHTML = new TextDecoder().decode(bytes);
+  document.getElementById("regional-content").style.display = "block";
+  document.getElementById("regional-lock").style.display = "none";
 }
 
 function updateDiscountVisibility() {
@@ -1093,7 +1124,6 @@ function updateDiscountVisibility() {
   document.getElementById("onshore-note").style.display       = autoOnshore ? "block" : "none";
   const promoOn = !cc && !isJunior();   /* English courses, onshore and offshore */
   document.getElementById("promo-wrap").style.display         = promoOn ? "block" : "none";
-  if (!promoOn) document.getElementById("promo-discount").value = 0;
   updatePromoGuide();
   const lbl = document.getElementById("discount-label");
   const disc = document.getElementById("discount");
@@ -1673,10 +1703,10 @@ function calculateGeneric(prog) {
   /* flat promo amount (English courses, onshore and offshore), capped so tuition never goes negative */
   let promoDiscountAmount = 0, promoNote = "";
   if (!ccProg) {
-    const promoInput = parseFloat((document.getElementById("promo-discount") || {}).value) || 0;
     const room = tuitionBeforeDiscount - discountAmount - extraDiscountAmount;
-    promoDiscountAmount = Math.max(0, Math.min(promoInput, room));
     const tier = promoTierFor(duration);
+    /* applied automatically from the course length; $0 under 4 weeks or outside the promo dates */
+    promoDiscountAmount = Math.max(0, Math.min(autoPromoAmount(duration), room));
     promoNote = PROMO.name + (tier && promoDiscountAmount === tier.amount ? " - " + tier.label : "");
   }
   const tuitionFinal = tuitionBeforeDiscount - discountAmount - extraDiscountAmount - promoDiscountAmount;
@@ -3106,7 +3136,7 @@ function clearForm() {
   const country = document.getElementById("country").value || "Canada";
   document.getElementById("duration").value          = DEFAULT_WEEKS;
   document.getElementById("discount").value          = 0;
-  document.getElementById("promo-discount").value    = 0;
+  document.getElementById("promo-auto").checked      = true;
   document.getElementById("student-name").value      = "";
   document.getElementById("second-prog").value       = "";
   document.getElementById("third-prog").value        = "";
