@@ -60,7 +60,11 @@
     .total-row { background-color: #eef7ff; font-weight: bold; font-size: 13px; }
     .asp-row { background-color: #f3f0ff; font-weight: bold; color: #534AB7; }
     hr { border: 0; border-top: 1px solid #ccc; margin: 16px 0; }
-  </style>
+    .rp-table { width:100%; min-width:560px; border-collapse:collapse; font-size:11.5px; margin-top:4px; }
+  .rp-table th { background:#e67e22; color:#fff; text-align:left; }
+  .rp-table td, .rp-table th { border:1px solid #f0d9b5; padding:5px 6px; text-align:left; vertical-align:top; }
+  .rp-table tr.rp-head td { background:#fdebd0; font-weight:bold; }
+</style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
@@ -140,6 +144,30 @@
   </div>
 </div>
 
+<div id="group-wrap" style="margin-bottom:4px;">
+  <div class="field-row">
+    <div>
+      <label for="student-count">Number of students</label>
+      <select id="student-count" onchange="renderGroupStudents()"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option></select>
+    </div>
+    <div id="group-mode-wrap" style="display:none;">
+      <label for="group-mode">Programs</label>
+      <select id="group-mode" onchange="renderGroupStudents()">
+        <option value="same">Same program for all</option>
+        <option value="different">Different programs</option>
+      </select>
+    </div>
+  </div>
+  <div id="group-students"></div>
+</div>
+
+<div id="second-prog-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#f3f0ff; border-radius:5px; border-left:4px solid #534AB7;">
+  <div style="font-weight:bold; font-size:13px; color:#534AB7; margin-bottom:6px;">Additional programs <span class="field-hint">(same student, taken one after another)</span></div>
+  <div id="extra-prog-rows"></div>
+  <button type="button" class="btn" id="extra-prog-add" onclick="addExtraProgramRow()" style="width:auto; padding:7px 12px; background:#534AB7; margin-bottom:4px;">+ Add a program</button>
+  <div id="second-prog-hint" class="field-hint" style="display:none;">Programs run one after another. Registration is charged once; materials and insurance are added for each extra program. The discount % also applies to each extra program's tuition; the flat promo discount applies to program 1 only.</div>
+</div>
+
 <div class="field-row" id="free-weeks-row">
   <div>
     <label>Free weeks (promotional)</label>
@@ -175,12 +203,34 @@
   </div>
 </div>
 
+<div id="promo-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#1f1f1f; border-radius:5px; color:#f2f2f2;">
+  <label style="color:#f2f2f2; font-weight:normal; font-size:13px; margin-bottom:0;">
+    <input type="checkbox" id="promo-auto" checked onchange="updatePromoGuide()"> Apply the current promotion automatically <span style="color:#aaa; font-size:11px;">(untick for quotes that don't qualify, e.g. extensions)</span>
+  </label>
+  <div id="promo-guide" style="margin-top:8px; font-size:12px; line-height:1.6;"></div>
+</div>
+
+<details id="regional-wrap" style="margin-bottom:10px; padding:8px 12px; background:#fff8e6; border-radius:5px; border-left:4px solid #e67e22;">
+  <summary style="cursor:pointer; font-weight:bold; font-size:13px; color:#8a4b08;">Regional promotions (password required)</summary>
+  <div id="regional-lock" style="margin-top:8px;">
+    <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:start;">
+      <input type="password" id="regional-pass" placeholder="Password" autocomplete="off"
+             onkeydown="if(event.key==='Enter'){unlockRegional();}"
+             style="width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; background:#f9f9f9; font-size:13px;">
+      <button type="button" class="btn btn-orange" style="width:auto; margin:0;" onclick="unlockRegional()">Unlock</button>
+    </div>
+    <div id="regional-msg" class="field-hint" style="margin-top:4px;"></div>
+  </div>
+  <div id="regional-content" style="display:none; margin-top:8px; max-height:480px; overflow:auto;"></div>
+</details>
+
 <div id="student-type-wrap">
   <label>Student type <span class="field-hint">(minor supplement applies to Canada homestay)</span></label>
   <select id="student-type">
     <option value="Adult" selected>Adult</option>
     <option value="Minor">Minor</option>
   </select>
+  <div class="field-hint" style="margin:-4px 0 6px;">Minor fee ages: 16 to 18 in Vancouver, 16 to 17 in Toronto and Halifax.</div>
 </div>
 
 <label style="font-weight:normal; font-size:13px; margin-bottom:6px;">
@@ -257,8 +307,8 @@
         <span style="margin-left:6px;" id="opt-a-label">Elective A (default)</span>
       </label>
       <label style="font-weight:normal; font-size:12px; display:flex; align-items:center; margin-bottom:0;">
-        <input type="radio" name="elective-option" value="C" onclick="updateSchedule()">
-        <span style="margin-left:6px;" id="opt-c-label">Elective C instead</span>
+        <input type="radio" name="elective-option" value="D" onclick="updateSchedule()">
+        <span style="margin-left:6px;" id="opt-c-label">Elective D instead</span>
       </label>
     </div>
 
@@ -290,13 +340,20 @@
         </label>
         <label style="font-weight:normal; font-size:12px; display:flex; align-items:center; margin-bottom:0;">
           <input type="checkbox" id="show-study-club" onchange="updateSchedule()" checked>
-          <span style="margin-left:6px;">Study Club</span>
+          <span style="margin-left:6px;">Study Club / IEC Workshops</span>
         </label>
       </div>
     </div>
     <div id="elective-warning" style="display:none; margin-top:8px; font-size:11px; color:#c0392b;"></div>
   </div>
   <div id="schedule-content" style="background:#f5f5f5; padding:15px; border-radius:5px; margin-top:10px; font-size:12px; line-height:1.8; border-left: 4px solid #0077cc;"></div>
+</div>
+
+<div style="margin-top:15px; padding:12px; background:#f0f8ff; border-radius:5px; border-left:4px solid #0077cc;">
+  <label for="student-name">Student name <span class="field-hint">(used in the template email greeting)</span></label>
+  <input type="text" id="student-name" placeholder="e.g. Ahmed Hassan" value="" style="width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:0; background-color:#f9f9f9; color:#333; font-size:13px;">
+  <label for="student-email" style="margin-top:10px;">Student email <span class="field-hint">(for "Send email to student" in the template email)</span></label>
+  <input type="email" id="student-email" placeholder="e.g. student@example.com" value="" autocomplete="off" style="width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:0; background-color:#f9f9f9; color:#333; font-size:13px;">
 </div>
 
 <div style="margin-top:15px; padding:12px; background:#f0f8ff; border-radius:5px; border-left:4px solid #7F77DD;">
@@ -313,7 +370,10 @@
   </div>
   <label>Email</label>
   <input type="email" id="rep-email" placeholder="LanguageAdmissions@oxfordinternational.com (default)" value="">
-
+  <div class="btn-grid-2" style="margin-top:2px;">
+    <button type="button" class="btn btn-purple" onclick="fillMyDetails()">Saleem</button>
+    <button type="button" class="btn btn-clear" onclick="clearMyDetails()">Clear details</button>
+  </div>
 </div>
 
 <div class="btn-grid-2" style="margin-top:15px;">
@@ -332,8 +392,9 @@
 <div id="total-price" class="result" style="display:none;"></div>
 
 <div id="action-buttons" style="display:none; margin-top:10px;">
-  <div class="btn-grid-2">
+  <div class="btn-grid">
     <button class="btn btn-green" id="copy-btn" onclick="copyQuote()">Copy breakdown</button>
+    <button class="btn btn-purple" id="net-btn" onclick="toggleNetInBreakdown()">Net</button>
     <button class="btn btn-orange" id="dl-btn" onclick="downloadPDF()">Download PDF</button>
   </div>
   <label style="margin-top:10px;">Email to student</label>
@@ -755,12 +816,13 @@ function fixedRateFor(prog, duration) {
 const registrationFees      = { Canada:185, USA:200 };
 const insuranceRates        = { Canada:3.10, USA:4.30 };
 const homestayPlacementFees = { Canada:280, USA:200 };
-/* English course materials: $70 for 1-6 weeks, then +$10 per week from week 7, capped at $330 */
-const MATERIALS_BASE = 70, MATERIALS_BASE_WEEKS = 6, MATERIALS_PER_EXTRA_WEEK = 10, MATERIALS_MAX = 330;
+/* English course materials: $70 for 1-7 weeks, then +$10 per week from week 8, capped at $330 */
+const MATERIALS_BASE = 70, MATERIALS_BASE_WEEKS = 7, MATERIALS_PER_EXTRA_WEEK = 10, MATERIALS_MAX = 330;
 const changeFees            = { Canada:120, USA:100 };
 const specialDietWeekly     = 49;
 const MINOR_SUPPLEMENT_WEEKLY_RATE = 49;
 const I20_FEE = 75;
+const I20_AUTO_WEEKS = 12;   /* longer than this = I-20 fee added automatically */
 
 const electiveAddOns = {
   Canada: [
@@ -814,44 +876,48 @@ const accommodationOptions = {
       { name:"Homestay - Half Board", rate:340, unit:"week", extraNight:63, hsSurcharge:CA_HOMESTAY_HS, homestay:true },
       { name:"Homestay - Roomstay", rate:329, unit:"week", extraNight:63, hsSurcharge:CA_HOMESTAY_HS, homestay:true },
 
-      /* YMCA Student Hotel - seasonal, residence application fee $220 */
-      { name:"YMCA single, shared hall bath (Jan 1 - Apr 30)", rate:806, unit:"week", monthlyRate:1728, applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (Jan 1 - Apr 30)", rate:958, unit:"week", monthlyRate:1908, applicationFee:220 },
-      { name:"YMCA single, shared hall bath (May)", rate:1008, unit:"week", monthlyRate:2232, applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (May)", rate:1159, unit:"week", monthlyRate:2376, applicationFee:220 },
-      { name:"YMCA single, shared hall bath (Jun 1-11, Jul 9 - Aug 31)", rate:1159, unit:"week", applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (Jun 1-11, Jul 9 - Aug 31)", rate:1436, unit:"week", applicationFee:220 },
-      { name:"YMCA single, shared hall bath (Jun 12 - Jul 8, nightly)", rate:284, unit:"night", applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (Jun 12 - Jul 8, nightly)", rate:359, unit:"night", applicationFee:220 },
-      { name:"YMCA single, shared hall bath (Sep)", rate:1159, unit:"week", monthlyRate:2232, applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (Sep)", rate:1436, unit:"week", monthlyRate:2376, applicationFee:220 },
-      { name:"YMCA single, shared hall bath (Oct 1 - Dec 31)", rate:865, unit:"week", monthlyRate:1800, applicationFee:220 },
-      { name:"YMCA double bed, shared hall bath (Oct 1 - Dec 31)", rate:1025, unit:"week", monthlyRate:2016, applicationFee:220 },
+      /* YWCA Student Hotel - seasonal, residence application fee $220.
+         30-day (monthly) rate for stays of 30+ days; not offered Jun-Aug.
+         Taxes apply to stays under 30 days. */
+      { name:"YWCA single room, shared hall bath (Jan 1 - Apr 30)", rate:806, unit:"week", monthlyRate:1728, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA double bed, shared hall bath (Jan 1 - Apr 30)", rate:958, unit:"week", monthlyRate:1908, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA single room, shared hall bath (May)", rate:1008, unit:"week", monthlyRate:2232, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA double bed, shared hall bath (May)", rate:1159, unit:"week", monthlyRate:2376, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA single room, shared hall bath (Jun 1-11, Jul 9 - Aug 31)", rate:1159, unit:"week", applicationFee:220 },
+      { name:"YWCA double bed, shared hall bath (Jun 1-11, Jul 9 - Aug 31)", rate:1436, unit:"week", applicationFee:220 },
+      { name:"YWCA single room, shared hall bath (Jun 12 - Jul 8, nightly)", rate:284, unit:"night", applicationFee:220 },
+      { name:"YWCA double bed, shared hall bath (Jun 12 - Jul 8, nightly)", rate:359, unit:"night", applicationFee:220 },
+      { name:"YWCA single room, shared hall bath (Sep)", rate:1159, unit:"week", monthlyRate:2232, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA double bed, shared hall bath (Sep)", rate:1436, unit:"week", monthlyRate:2376, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA single room, shared hall bath (Oct 1 - Dec 31)", rate:865, unit:"week", monthlyRate:1800, applicationFee:220, monthlyFromDays:30 },
+      { name:"YWCA double bed, shared hall bath (Oct 1 - Dec 31)", rate:1025, unit:"week", monthlyRate:2016, applicationFee:220, monthlyFromDays:30 },
 
-      /* GEC Living - min 5-week stay, amenities fee $131.25, deposit = 2 weeks rent */
-      { name:"GEC Pearson - shared room, shared bath", rate:420, unit:"week", monthlyRate:1560, deposit:840, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Pearson - single room, shared bath", rate:600, unit:"week", monthlyRate:2280, deposit:1200, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Viva - shared room, shared bath", rate:480, unit:"week", monthlyRate:1800, deposit:960, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Viva - single room, shared bath", rate:624, unit:"week", monthlyRate:2370, deposit:1248, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Burnaby - shared room, shared bath", rate:420, unit:"week", monthlyRate:1560, deposit:840, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Burnaby - single room, shared bath", rate:600, unit:"week", monthlyRate:1800, deposit:1200, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC King Edward - shared room, shared bath", rate:480, unit:"week", monthlyRate:1830, deposit:960, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC King Edward - single room, shared bath", rate:644, unit:"week", monthlyRate:2460, deposit:1288, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Kingsway - shared room, shared bath (2-bed unit)", rate:464, unit:"week", monthlyRate:1740, deposit:928, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Kingsway - single room, shared bath (2 or 3-bed unit)", rate:600, unit:"week", monthlyRate:2280, deposit:1200, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Kingsway - single room, shared bath", rate:644, unit:"week", monthlyRate:2460, deposit:1288, amenitiesFee:131.25, minWeeks:5 },
-      { name:"GEC Marine Gateway - sectioned bedroom", rate:510, unit:"week", monthlyRate:1920, deposit:1020, amenitiesFee:131.25, minWeeks:5 }
+      /* GEC Living - min 5-week stay, one-time amenities fee $131.25, deposit = 2 weeks rent.
+         Weekly fees for bookings up to 90 days; monthly fees for longer bookings. */
+      { name:"GEC Pearson - shared room, shared bath", rate:420, unit:"week", monthlyRate:1560, deposit:840, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Pearson - single room, shared bath", rate:600, unit:"week", monthlyRate:2280, deposit:1200, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Viva - shared room, shared bath", rate:480, unit:"week", monthlyRate:1800, deposit:960, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Viva - single room, shared bath", rate:624, unit:"week", monthlyRate:2370, deposit:1248, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Burnaby - shared room, shared bath", rate:420, unit:"week", monthlyRate:1560, deposit:840, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Burnaby - single room, shared bath", rate:600, unit:"week", monthlyRate:1800, deposit:1200, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC King Edward - shared room, shared bath", rate:480, unit:"week", monthlyRate:1830, deposit:960, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC King Edward - single room, shared bath", rate:644, unit:"week", monthlyRate:2460, deposit:1288, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Kingsway - shared room, shared bath (2-bed unit)", rate:464, unit:"week", monthlyRate:1740, deposit:928, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Kingsway - single room, shared bath (2 or 3-bed unit)", rate:600, unit:"week", monthlyRate:2280, deposit:1200, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Marine Gateway - private bedroom", rate:644, unit:"week", monthlyRate:2460, deposit:1288, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 },
+      { name:"GEC Marine Gateway - sectioned bedroom", rate:510, unit:"week", monthlyRate:1920, deposit:1020, amenitiesFee:131.25, minWeeks:5, monthlyFromDays:91 }
     ],
     Toronto: [
       { name:"No Accommodation", rate:0, unit:"week", none:true },
       { name:"Homestay - Full Board", rate:360, unit:"week", extraNight:63, hsSurcharge:CA_HOMESTAY_HS, homestay:true },
       { name:"Homestay - Half Board", rate:340, unit:"week", extraNight:63, hsSurcharge:CA_HOMESTAY_HS, homestay:true },
       { name:"Homestay - Roomstay", rate:329, unit:"week", extraNight:63, hsSurcharge:CA_HOMESTAY_HS, homestay:true },
-      { name:"HOEM single, shared bath (2-bed apartment)", rate:995, unit:"week", deposit:500 },
-      { name:"HOEM single, shared bath (3-bed apartment)", rate:810, unit:"week", deposit:500 },
-      { name:"HOEM single, private bath (3-bed apartment)", rate:918, unit:"week", deposit:500 },
-      { name:"HOEM single, shared bath (4-bed apartment)", rate:714, unit:"week", deposit:500 },
-      { name:"CCNM single, shared bath", rate:1195, unit:"month", applicationFee:300, deposit:2390, amenitiesFee:220, amenitiesUnit:"month" }
+      { name:"HOEM single room, shared bath (2-bed apartment)", rate:995, unit:"week", deposit:500 },
+      { name:"HOEM single room, shared bath (3-bed apartment)", rate:810, unit:"week", deposit:500 },
+      { name:"HOEM single room, private bath (3-bed apartment)", rate:918, unit:"week", deposit:500 },
+      { name:"HOEM single room, shared bath (4-bed apartment)", rate:714, unit:"week", deposit:500 },
+      { name:"CCNM single room, shared bath", rate:1195, unit:"month", applicationFee:300, deposit:2390 },
+      { name:"CCNM single room, shared bath + air-conditioning", rate:1195, unit:"month", applicationFee:300, deposit:2390, amenitiesFee:220, amenitiesUnit:"month", amenitiesLabel:"Air-conditioning" }
     ],
     Halifax: [
       { name:"No Accommodation", rate:0, unit:"week", none:true },
@@ -869,9 +935,9 @@ const accommodationOptions = {
       { name:"Homestay - B&B inside Manhattan", rate:780, unit:"week", extraNight:132, hsSurcharge:42, homestay:true },
       { name:"Homestay - Half Board outside Manhattan", rate:560, unit:"week", extraNight:96, hsSurcharge:42, homestay:true },
       { name:"Homestay - Half Board inside Manhattan", rate:890, unit:"week", extraNight:151, hsSurcharge:42, homestay:true },
-      { name:"West Side YMCA single, shared hall bath", rate:945, unit:"week", extraNight:135, hsSurcharge:210, maxNights:25 },
-      { name:"HI NYC Hostel shared room, 10-12 beds (YRG groups only)", rate:455, unit:"week", extraNight:65, hsSurcharge:210, maxNights:21 },
-      { name:"92NY150 single, shared hall bath", rate:2800, unit:"month", hsSurcharge:195, applicationFee:260, deposit:700 },
+      { name:"West Side YMCA single room, shared hall bath", rate:945, unit:"week", extraNight:135, extraNightHS:165, hsSurcharge:210, maxNights:25 },
+      { name:"HI NYC Hostel shared room, 10-12 beds (YRG groups only)", rate:455, unit:"week", extraNight:65, extraNightHS:95, hsSurcharge:210, maxNights:21 },
+      { name:"92NY150 single room, shared hall bath", rate:2800, unit:"month", hsSurcharge:195, applicationFee:260, deposit:700 },
       { name:"92NY150 shared room, 2 beds, shared hall bath", rate:2200, unit:"month", hsSurcharge:295, applicationFee:260, deposit:700 }
     ]
   }
@@ -894,6 +960,8 @@ let lastDuration   = 1;
 let lastMode       = 'single';
 let lastCompResults = [];
 let lastCompNet    = null;
+let lastCompASP    = null;   /* comparison ASP row, once calculated */
+let lastAgent      = null;   /* single quote: { net:bool, asp:bool, rate, enrol, figs } */
 let lastCalcData   = null;
 
 /* =========================================================================
@@ -949,12 +1017,93 @@ function handleSchoolChange() {
   updateCampusDropdown();
 }
 
+/* Current onshore promotion. The guide shows the tiers; the sales rep enters
+   the amount (or clicks "Use promo amount"). Tiers are by course length. */
+const PROMO = {
+  name: "Holiday Season Discount",
+  start: "2026-12-01",
+  end:   "2026-12-28",
+  validity: "Promotion valid for bookings until December 28th, 2026",
+  tiers: [               /* minimum weeks -> extra amount off tuition */
+    { weeks:16, amount:200, label:"16-week+ courses" },
+    { weeks:12, amount:150, label:"12-week courses" },
+    { weeks:8,  amount:100, label:"8-week courses" },
+    { weeks:4,  amount:50,  label:"4-week courses" }
+  ]
+};
+function promoTierFor(weeks) {
+  for (let i = 0; i < PROMO.tiers.length; i++) if (weeks >= PROMO.tiers[i].weeks) return PROMO.tiers[i];
+  return null;
+}
+function promoIsActive() {
+  const n = new Date();
+  const today = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0");
+  return today >= PROMO.start && today <= PROMO.end;
+}
+function promoDateRange() {
+  const f = function(iso) { return new Date(iso + "T00:00:00").toLocaleDateString("en-CA", { month:"short", day:"numeric" }); };
+  return f(PROMO.start) + " - " + f(PROMO.end) + ", " + PROMO.end.slice(0, 4);
+}
+function updatePromoGuide() {
+  const wrap = document.getElementById("promo-wrap");
+  if (!wrap || wrap.style.display === "none") return;
+  const country = document.getElementById("country").value || "Canada";
+  const cur     = country === "USA" ? "USD" : "CAD";
+  const weeks   = parseInt(document.getElementById("duration").value) || 0;
+  const tier    = promoTierFor(weeks);
+  const active  = promoIsActive();
+  let html = '<div style="font-weight:bold; color:#f0c419; margin-bottom:4px;">' + PROMO.name + ' - ' + PROMO.validity +
+             (active ? ' <span style="background:#2e7d32; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">ACTIVE</span>'
+                     : ' <span style="background:#777; color:#fff; padding:1px 6px; border-radius:3px; font-size:10px;">NOT ACTIVE TODAY</span>') +
+             '</div><table style="width:100%; min-width:0; margin:0; border-collapse:collapse; font-size:12px;">';
+  PROMO.tiers.slice().reverse().forEach(function(t) {
+    const hit = tier && tier.weeks === t.weeks;
+    const st  = 'border:none; padding:2px 6px; text-align:left;' + (hit ? ' background:#f0c419; color:#1f1f1f; font-weight:bold;' : ' color:#ddd;');
+    html += '<tr><td style="' + st + '">' + cur + ' ' + t.amount + ' extra discount</td><td style="' + st + '">' + t.label + '</td></tr>';
+  });
+  const auto = (document.getElementById("promo-auto") || {}).checked;
+  let status;
+  if (!auto)        status = "Not applied (switched off for this quote).";
+  else if (!active) status = "Not applied: the promotion is not active today.";
+  else if (!tier)   status = "Not applied: courses under 4 weeks do not qualify.";
+  else              status = '<strong style="color:#f0c419;">Applied automatically: ' + cur + ' ' + tier.amount + ' off tuition for ' + weeks + ' weeks.</strong>';
+  html += '</table><div style="margin-top:6px; color:#bbb; font-size:11px;">' + status +
+          ' Taken off tuition after any other discount.</div>';
+  document.getElementById("promo-guide").innerHTML = html;
+}
+/* The promotion amount for a course length, when it applies today */
+function autoPromoAmount(weeks) {
+  const box = document.getElementById("promo-auto");
+  if (box && !box.checked) return 0;
+  if (!promoIsActive()) return 0;
+  const tier = promoTierFor(weeks);
+  return tier ? tier.amount : 0;
+}
+
+/* Regional promotions reference (Calendar Year 2026 ESL NA - Regional Promotions).
+   Shown after the password is entered. The page source is not encrypted, so this
+   keeps the table out of casual view rather than truly securing it. */
+const REGIONAL_PROMOS_B64 = "PGRpdiBzdHlsZT0iZm9udC1zaXplOjEycHg7IGxpbmUtaGVpZ2h0OjEuNTsiPgo8ZGl2IHN0eWxlPSJmb250LXdlaWdodDpib2xkOyBtYXJnaW4tYm90dG9tOjZweDsiPkFsbCBkaXNjb3VudHMgYXBwbGljYWJsZSB0byB0aGUgMjAyNiBncm9zcyBwcmljZSBsaXN0ICh1bmxlc3Mgc3RhdGVkIG90aGVyd2lzZSk6IDIwMjYgRVNMIC0gT0lDQyBHTE9CQUwgR1JPU1MgUFJJQ0UgTElTVDwvZGl2Pgo8dGFibGUgY2xhc3M9InJwLXRhYmxlIj4KPHRyPjx0aD5NYXJrZXQ8L3RoPjx0aD5Qcm9tbzwvdGg+PHRoPk5vdGVzICZhbXA7IGV4dHJhczwvdGg+PHRoPlZhbGlkIGRhdGU8L3RoPjwvdHI+Cjx0cj48dGQ+QUxMIFJFR0lPTlMgLSBGT1IgU1RVREVOVFMgSU4gQ0FOQURBPC90ZD48dGQ+MjAgbGVzc29ucyA9IENBRCAxODU8YnI+MjYgbGVzc29ucyA9IENBRCAyMTA8YnI+MzAgbGVzc29ucyA9IENBRCAyMzA8YnI+TWF0ZXJpYWxzID0gMS02IHdlZWtzICQ3MCwgNyB3ZWVrcysgJDEwIHBlciB3ZWVrPC90ZD48dGQ+T2ZmZXIgdmFsaWQgZm9yIHN0dWRlbnRzIGN1cnJlbnRseSBpbiBDYW5hZGEsIGZyb20gb25zaG9yZSAmYW1wOyBvZmZzaG9yZSBhZ2VudHMgYW5kIEQyQy4gSXQgY2Fubm90IGJlIHVzZWQgaW4gY29uanVuY3Rpb24gd2l0aCBvdGhlciBvZmZlcnMuIFZhbGlkIGZvciBuZXcgYm9va2luZ3MgYW5kIGV4dGVuc2lvbnMgaW4gVG9yb250bywgVmFuY291dmVyIGFuZCBIYWxpZmF4LjwvdGQ+PHRkPlZhbGlkIGZyb20gU2VwdGVtYmVyIDI1dGguIEZvciBib29raW5ncyBtYWRlIGFuZCBjb3Vyc2Ugc3RhcnRzIHVudGlsIERlY2VtYmVyIDI4dGgsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+QUxMIFJFR0lPTlMgLSBGT1IgQ09VUlNFIEVYVEVOU0lPTlMgSU4gVVNBPC90ZD48dGQ+TU9STklORyAxOC8yMCAoR2VuZXJhbCk8YnI+VVNEIDE5MC93ZWVrIGZvciAxLTMgd2Vla3M8YnI+VVNEIDE3MC93ZWVrIGZvciA0KyB3ZWVrczxicj48YnI+QUZURVJOT09OIDE4LzIwIChBY2FkZW1pYyAvIEVsZWN0aXZlKTxicj5VU0QgMTYwL3dlZWsgZm9yIDEtMyB3ZWVrczxicj5VU0QgMTQwL3dlZWsgZm9yIDQrIHdlZWtzPGJyPk1hdGVyaWFscyA9IDEtNiB3ZWVrcyAkNjAsIDcgd2Vla3MrICQxMCBwZXIgd2VlazwvdGQ+PHRkPk9mZmVyIHZhbGlkIGZvciBzdHVkZW50cyBleHRlbmRpbmcgdGhlaXIgY291cnNlcyBhdCBPSSBOWUMsIGZyb20gb25zaG9yZSAmYW1wOyBvZmZzaG9yZSBhZ2VudHMgYW5kIEQyQy4gSXQgY2Fubm90IGJlIHVzZWQgaW4gY29uanVuY3Rpb24gd2l0aCBvdGhlciBvZmZlcnMuPC90ZD48dGQ+VmFsaWQgZnJvbSBPY3RvYmVyIDV0aC4gRm9yIGJvb2tpbmdzIG1hZGUgYW5kIGNvdXJzZSBzdGFydHMgdW50aWwgRGVjZW1iZXIgMjh0aCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5BTEwgUkVHSU9OUyAtIEJMQUNLIE5PVkVNQkVSPC90ZD48dGQ+Q0FEL1VTRCA1MCBleHRyYSBkaXNjb3VudCBmb3IgNC13ZWVrIGNvdXJzZXM8YnI+Q0FEL1VTRCAxMDAgZXh0cmEgZGlzY291bnQgZm9yIDgtd2VlayBjb3Vyc2VzPGJyPkNBRC9VU0QgMTUwIGV4dHJhIGRpc2NvdW50IGZvciAxMi13ZWVrIGNvdXJzZXM8YnI+Q0FEL1VTRCAyMDAgZXh0cmEgZGlzY291bnQgZm9yIDE2LXdlZWsrIGNvdXJzZXM8L3RkPjx0ZD5EaXNjb3VudHMgYXBwbGljYWJsZSBvbiB0b3Agb2YgY3VycmVudCBvZmZlcnMgZm9yIE5FVyBib29raW5ncyBvbmx5LiBJdCBpcyBjb21wdWxzb3J5IHRvIG1lbnRpb24gcHJvbW8gY29kZTogQkxBQ0tOT1ZFTUJFUiB0byBiZW5lZml0IGZyb20gdGhpcy48L3RkPjx0ZD5Gb3IgYm9va2luZ3MgZnJvbSBOb3ZlbWJlciAxNnRoIHRvIDMwdGguIFN0YXJ0IGRhdGVzIGluIDIwMjYgYW5kIDIwMjcuPC90ZD48L3RyPgo8dHIgY2xhc3M9InJwLWhlYWQiPjx0ZCBjb2xzcGFuPSI0Ij5RNCBDYWxlbmRhciBZZWFyIDIwMjYgT2ZmZXJzIC0gRGlzY291bnRzIG9uIHR1aXRpb24gLSBOZXcgYm9va2luZ3MgZnJvbSBPY3RvYmVyIDFzdCB0byBEZWNlbWJlciAzMXN0LCAyMDI2LCBhbmQgYXJyaXZhbHMgaW4gMjAyNiAmYW1wOyAyMDI3ICh1bmxlc3Mgc3RhdGVkIG90aGVyd2lzZSkuIEZvciBvZmZzaG9yZSBHUlQgLSBkaXNjb3VudHMgYXBwbHkgdG8gYWxsIEVuZ2xpc2ggY291cnNlcywgUGF0aHdheXMsIFVDUCwgRW5nbGlzaCBmb3IgUGFyZW50cy4gRGlzY291bnRzIERPIE5PVCBhcHBseSB0byBwcml2YXRlIGFuZCBzZW1pLXByaXZhdGUgbGVzc29ucyBhbmQgbWljcm8tY3JlZGVudGlhbHMqLjxicj4qVXNlIDIwMjcgZmVlcyBhbmQgZGF0ZXMgZm9yIG1pY3JvLWNyZWRlbnRpYWxzIGluIFZhbmNvdXZlciBhbmQgTllDLjwvdGQ+PC90cj4KPHRyPjx0ZD5ORVcgZm9yIEFMTCBSRUdJT05TITwvdGQ+PHRkPkZyb20gT2N0b2JlciAxc3QsIEVuZ2xpc2ggY291cnNlcyBtYXRlcmlhbCBmZWVzIHdpbGwgYmUgY2hhcmdlZCBhcyBmb2xsb3dzOiBDQU5BREEgMS02IHdlZWtzICQ3MCwgNyB3ZWVrcysgJDEwIHBlciB3ZWVrIChtYXhpbXVtICQ0MDAgcGVyIGNvdXJzZSkuIFVTQSAxLTYgd2Vla3MgJDYwLCA3IHdlZWtzKyAkMTAgcGVyIHdlZWsgKG1heGltdW0gJDMzMCBwZXIgY291cnNlKS4gRmVlcyBmb3IgQ2FuYWRhIGluIENBRCBhbmQgZm9yIFVTQSBpbiBVU0QuPC90ZD48dGQ+RnJvbSBPY3RvYmVyIDFzdCwgdGhlIGZvbGxvd2luZyBtYXRlcmlhbCBmZWVzIGFwcGx5IGZvciBvdGhlciBjb3Vyc2VzOiBNaWNyby1jcmVkZW50aWFscyBtYXRlcmlhbCBmZWVzOiBDQU5BREEgJDExMCBwZXIgNC13ZWVrIGNvdXJzZSwgVVNBICQ2MCBwZXIgMi13ZWVrIGNvdXJzZS4gVUNQIEhhbGlmYXg6ICQyMTAgcGVyIGNvdXJzZS4gRmVlcyBmb3IgQ2FuYWRhIGluIENBRCBhbmQgZm9yIFVTQSBpbiBVU0QuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5DaGluYTwvdGQ+PHRkPjEwJSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPk5PIHByb21vdGlvbiBmb3IgRXZhLCBzaGUgdXNlcyBPTkxZIFRpZXIgMSBwcmljZS48YnI+T25saW5lIHByb2dyYW1zOiBmb3J3YXJkIHRvIE9JREksIHRvIGJlIGNoYXJnZWQgYXMgcGVyIE9JREkgcHJpY2VzIGFuZCAyMCUgY29tbWlzc2lvbi48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkhvbmcgS29uZy9NYWNhdTwvdGQ+PHRkPjIwJSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSBmb3IgQ2FuYWRhIGNvdXJzZXMgZm9yIE1hcGxlIGZvciBPY3RvYmVyIGJvb2tpbmdzLjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+VGFpd2FuPC90ZD48dGQ+Q2FuYWRhOiAzMCUgb2ZmIGdyb3NzIHByaWNlIGxpc3QgKyBmcmVlIHJlZ2lzdHJhdGlvbiBmZWUuIFVTQTogMzAlIG9mZiBncm9zcyBwcmljZSBsaXN0LjwvdGQ+PHRkPkFnZW50IGluY2VudGl2ZSA9IHRvIGJlIGRlZHVjdGVkIGZyb20gdGhlIE5FVCBpbnZvaWNlOjxicj40LTExIHdlZWtzOiBVU0QvQ0FEIDEwMDxicj4xMi0yMyB3ZWVrczogVVNEL0NBRCAyMDA8YnI+MjQrIHdlZWtzOiBVU0QvQ0FEIDMwMDxicj5GcmVlIHJlZ2lzdHJhdGlvbiBmZWUgZm9yIENhbmFkYSBjb3Vyc2VzIGZvciBJRFAsIE9oIFN0dWR5IGFuZCBNYXN0ZXIgZm9yIE9jdG9iZXIgYm9va2luZ3MuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5Lb3JlYTwvdGQ+PHRkPjI1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSB0byBzdHVkZW50cyBhdmFpbGFibGUgZm9yIGZhaXJzIC0gQWxlYyB0byBjb25maXJtIHRvIEFkbWlzc2lvbnMgZWFjaCB0aW1lIGEgd2FpdmVyIGlzIHRvIGJlIGFwcGxpZWQuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5KYXBhbjwvdGQ+PHRkPjI1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+QnJhemlsPC90ZD48dGQ+Q2FuYWRhOiA0MCUgb2ZmIGdyb3NzIHByaWNlIGxpc3QuIFVTQTogMzUlIG9mZiBncm9zcyBwcmljZSBsaXN0LjwvdGQ+PHRkPldhaXZlIG1pbm9yIGZlZSBmb3IgaG9tZXN0YXkuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5NZXhpY288L3RkPjx0ZD5IYWxpZmF4ICZhbXA7IE5ZQzogMzUlIG9mZi4gVmFuY291dmVyICZhbXA7IFRvcm9udG8gNDAlIG9mZiArIDQgZnJlZSB3ZWVrcyBmb3IgY291cnNlcyBvZiAyMCB3ZWVrcysgKG1heGltdW0gMjYgd2Vla3MgLSBubyBQQUwgcmVxdWlyZWQpLjwvdGQ+PHRkPldhaXZlIG1pbm9yIGZlZSBmb3IgaG9tZXN0YXkuPGJyPkZyZWUgcmVnaXN0cmF0aW9uIGZlZSB0byBzdHVkZW50cyBhdmFpbGFibGUgZm9yIGZhaXJzIC0gQ29ubmllIHRvIGNvbmZpcm0gdG8gQWRtaXNzaW9ucyBlYWNoIHRpbWUgYSB3YWl2ZXIgaXMgdG8gYmUgYXBwbGllZC48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkNvbG9tYmlhLCBQZXJ1IGFuZCBvdGhlciBMYXRhbTwvdGQ+PHRkPkhhbGlmYXggJmFtcDsgTllDOiAzNSUgb2ZmLiBWYW5jb3V2ZXIgJmFtcDsgVG9yb250byA0MCUgb2ZmICsgNCBmcmVlIHdlZWtzIGZvciBjb3Vyc2VzIG9mIDIwIHdlZWtzKyAobWF4aW11bSAyNiB3ZWVrcyAtIG5vIFBBTCByZXF1aXJlZCkuPC90ZD48dGQ+V2FpdmUgbWlub3IgZmVlIGZvciBob21lc3RheS48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk1FTkE8L3RkPjx0ZD4zMCUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPlR1cmtpeWU8L3RkPjx0ZD4zNSUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkNJUywgR2VvcmdpYSAmYW1wOyBVa3JhaW5lPC90ZD48dGQ+MzUlIG9mZiBncm9zcyBwcmljZSBsaXN0PC90ZD48dGQ+PC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5WaWV0bmFtPC90ZD48dGQ+MzUlIG9mZiBncm9zcyBwcmljZSBsaXN0PC90ZD48dGQ+PC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5UaGFpbGFuZDwvdGQ+PHRkPjM1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdDwvdGQ+PHRkPjwvdGQ+PHRkPkRlY2VtYmVyIDMxc3QsIDIwMjY8L3RkPjwvdHI+Cjx0cj48dGQ+U291dGggRWFzdCBBc2lhIChPdGhlcik8L3RkPjx0ZD4zNSUgb2ZmIGdyb3NzIHByaWNlIGxpc3Q8L3RkPjx0ZD48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPkV1cm9wZTwvdGQ+PHRkPjM1JSBvZmYgZ3Jvc3MgcHJpY2UgbGlzdC4gRm9yIG5ldyBib29raW5ncyBmcm9tIEp1bHkgMXN0IHdpdGggYXJyaXZhbHMgYnkgRGVjZW1iZXIgMTR0aCAyMDI2IHRoZSBleHRyYXMgYmVsb3cgYXJlIGFwcGxpY2FibGU6PGJyPi0gRW5yb2xtZW50IGZlZSAxMDAlIGNvbW1pc3Npb25hYmxlPC90ZD48dGQ+QWdlbnQgaW5jZW50aXZlID0gYW1vdW50cyB0byBiZSBkZWR1Y3RlZCBmcm9tIHRoZSBORVQgaW52b2ljZTo8YnI+NC0xMSB3ZWVrczogVVNEL0NBRCAxMDA8YnI+MTItMjMgd2Vla3M6IFVTRC9DQUQgMjAwPGJyPjI0KyB3ZWVrczogVVNEL0NBRCAzMDA8L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk9ubGluZSBhZ2VudHM8L3RkPjx0ZD48L3RkPjx0ZD5MYW5ndWFnZSBJbnRlcm5hdGlvbmFsIGFuZCBMYW5ndWFnZWNvdXJzZS5uZXQgYWdlbnRzIHdoaWNoIHJlY3J1aXQgb25saW5lIGZyb20gdmFyaW91cyByZWdpb25zIG5lZWQgdG8gYXBwbHkgdGhlIGRpc2NvdW50IGFjY29yZGluZyB0byB0aGUgbmF0aW9uYWxpdHkgb2YgdGhlIHN0dWRlbnQgKGJvb2tpbmdzIHRvIGJlIGFsbG9jYXRlZCB0byBHbGFkeXMgWWFuZXosIHdpdGggdGhlIGV4Y2VwdGlvbiBvZiBKYXBhbiB3aGljaCBnb2VzIHRvIEF5YWthKS4gVGhleSBzdGlsbCBrZWVwIHRoZSBzcGVjaWFsIGFnZW50IGluY2VudGl2ZXMgZm9yIEV1cm9wZSBvbiBuZXQgaW52b2ljZSBhbmQgdGhlIDEwMCUgY29tbWlzc2lvbmFibGUgZW5yb2xtZW50IGZlZSBpZiB0aGV5IGJvb2sgdG8gc3RhcnQgaW4gMjAyNi48L3RkPjx0ZD48L3RkPjwvdHI+Cjx0cj48dGQ+Q2FuYWRhIE9uc2hvcmUgR1JUIFRlYW08L3RkPjx0ZD4kMjAwIGZvciBNb3JuaW5nIDIwL0FmdGVybm9vbiAyMDxicj4kMjUwIGZvciBTZW1pIElOVCAyNjxicj4kMjc1IGZvciBJTlQgMzA8YnI+JDMwMCBmb3IgSU5UIDQwPC90ZD48dGQ+UHJpY2VzIGFyZSB0aGUgc2FtZSBhcyBEMkMuIEFib3ZlIGRvZXMgbm90IGFwcGx5IHRvIEVuZ2xpc2ggZm9yIFBhcmVudHMgYW5kIFVDUCBQcm9ncmFtIGluIEhhbGlmYXguIFBsZWFzZSBmb2xsb3cgdGhlIEQyQyBQcmljaW5nIGxpbmsgZm9yIHRoZSBmdWxsIGxpc3QgZm9yIG9uc2hvcmUuIFRISVMgRE9FUyBOT1QgQVBQTFkgRk9SIEtPUkVBIGFuZCBKQVBBTiBPTlNIT1JFIEFORCBPRkZTSE9SRS4gVEhFWSBGT0xMT1cgVEhFIE9GRlNIT1JFIERJU0NPVU5UUy48L3RkPjx0ZD5EZWNlbWJlciAzMXN0LCAyMDI2PC90ZD48L3RyPgo8dHI+PHRkPk5ZQyBMb2NhbCBEMkM8L3RkPjx0ZD5Nb3JuaW5nIDE4LzIwIChHZW5lcmFsKTxicj4kMTkwL3dlZWsgZm9yIDEtMyB3ZWVrczxicj4kMTcwL3dlZWsgZm9yIDQrIHdlZWtzPGJyPjxicj5BZnRlcm5vb24gMTgvMjAgKEFjYWRlbWljIC8gRWxlY3RpdmUpPGJyPiQxNjAvd2VlayBmb3IgMS0zIHdlZWtzPGJyPiQxNDAvd2VlayBmb3IgNCsgd2Vla3M8L3RkPjx0ZD5FeGNlcHRpb25hbGx5IGZyb20gT2N0b2JlciB0byBEZWNlbWJlciwgc3R1ZGVudHMgZnJvbSBvZmZzaG9yZSBhZ2VudHMgZXh0ZW5kaW5nIHRoZWlyIHByb2dyYW1zIGNhbiBiZSBvZmZlcmVkIGxvY2FsIHByaWNlcyBhbmQgYWdlbnRzIGdldCB0aGVpciByZWd1bGFyIGNvbW1pc3Npb24uPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5EMkMgUHJpY2luZyAoTm9ydGggQW1lcmljYSk8L3RkPjx0ZD5EVEMgJmFtcDsgR1JUIE9uc2hvcmUgUHJpY2luZyAyMDI2IC0gZm9yIHN0dWRlbnRzIGFscmVhZHkgb25zaG9yZS4gVEhJUyBET0VTIE5PVCBBUFBMWSBGT1IgS09SRUEgYW5kIEpBUEFOIE9OU0hPUkUgQU5EIE9GRlNIT1JFLiBUSEVZIEZPTExPVyBUSEUgT0ZGU0hPUkUgRElTQ09VTlRTLjwvdGQ+PHRkPlJlZmVycmFsIC0gcmVmZXIgYSBmcmllbmQgYW5kIHJlY2VpdmUgMSBleHRyYSB3ZWVrIChib3RoIGZyaWVuZCBhbmQgY3VycmVudCBzdHVkZW50KS4gTWluaW11bSBib29raW5nIDYgd2Vla3MuPC90ZD48dGQ+RGVjZW1iZXIgMzFzdCwgMjAyNjwvdGQ+PC90cj4KPHRyPjx0ZD5EaXJlY3QgcGF5bWVudCBmcm9tIHRoZSB3ZWJzaXRlPC90ZD48dGQ+QW55IG9yZ2FuaWMgZGlyZWN0IHBheW1lbnQgZnJvbSB0aGUgd2Vic2l0ZTogaW4gQ2FuYWRhIChpbnRlcm5hdGlvbmFsIG9uc2hvcmUpLCB0aGV5IGZvbGxvdyB0aGUgRFRDL0dSVCBpbnRlcm5hdGlvbmFsIG9uc2hvcmUgcHJpY2luZy4gT3V0c2lkZSBvZiBDYW5hZGEgKGludGVybmF0aW9uYWwgb2Zmc2hvcmUpLCB0aGV5IGZvbGxvdyB0aGUgMjAlIGRpc2NvdW50IG9uIHByaWNpbmcuPC90ZD48dGQ+PC90ZD48dGQ+PC90ZD48L3RyPgo8L3RhYmxlPgo8L2Rpdj4K";
+const REGIONAL_PASS_B64   = "T0kyMDE4";
+function unlockRegional() {
+  const val = (document.getElementById("regional-pass").value || "").trim();
+  const msg = document.getElementById("regional-msg");
+  if (btoa(val) !== REGIONAL_PASS_B64) { msg.textContent = "Incorrect password."; msg.style.color = "#c0392b"; return; }
+  const bytes = Uint8Array.from(atob(REGIONAL_PROMOS_B64), function(c) { return c.charCodeAt(0); });
+  document.getElementById("regional-content").innerHTML = new TextDecoder().decode(bytes);
+  document.getElementById("regional-content").style.display = "block";
+  document.getElementById("regional-lock").style.display = "none";
+}
+
 function updateDiscountVisibility() {
   const cat = document.getElementById("student-category").value;
   const cc  = isCareerCollege();
   const autoOnshore = cat === "onshore" && !cc;
   document.getElementById("discount-container").style.display = "block";
   document.getElementById("onshore-note").style.display       = autoOnshore ? "block" : "none";
+  const promoOn = !cc && !isJunior();   /* English courses, onshore and offshore */
+  document.getElementById("promo-wrap").style.display         = promoOn ? "block" : "none";
+  updatePromoGuide();
   const lbl = document.getElementById("discount-label");
   const disc = document.getElementById("discount");
   if (cc) {
@@ -1123,6 +1272,7 @@ function updateCampusDropdown() {
 
 function handleCampusChange() {
   updateProgramTypeDropdown();
+  updateSecondProgram();
 }
 
 function updateExtrasDropdowns() {
@@ -1304,6 +1454,15 @@ function updateAccommodationHint() {
 /* =========================================================================
    PRICING HELPERS
    ========================================================================= */
+/* Minimum age per Canadian accommodation (2026 accommodation fees sheet):
+   homestay full/half board 16; roomstay 18 (19 in Vancouver); residences 19 (18 in Halifax). */
+function accomMinAgeFor(country, campus, accom) {
+  if (!accom || accom.none) return 0;
+  if (country === "USA") return /Half Board|HI NYC/i.test(accom.name) ? 16 : 18;
+  if (accom.homestay) return /Roomstay/i.test(accom.name) ? (campus === "Vancouver" ? 19 : 18) : 16;
+  return campus === "Halifax" ? 18 : 19;
+}
+
 function isHighSeasonMonth(country, m) {
   if (country === "Canada") return m >= 6 && m <= 8;              // Jun 1 - Aug 31
   return (m >= 4 && m <= 8) || m === 11 || m === 12;              // Apr 1 - Aug 31, Nov 1 - Dec 31
@@ -1391,9 +1550,9 @@ function calculateMaterialFee(country, campus, duration) {
   const raw   = MATERIALS_BASE + extraWeeks * MATERIALS_PER_EXTRA_WEEK;
   const total = Math.min(raw, MATERIALS_MAX);
   let note;
-  if (extraWeeks === 0) note = money(MATERIALS_BASE, country) + " flat (1-6 wks)";
+  if (extraWeeks === 0) note = money(MATERIALS_BASE, country) + " flat (1-7 wks)";
   else if (raw > MATERIALS_MAX) note = "Maximum " + money(MATERIALS_MAX, country);
-  else note = money(MATERIALS_BASE, country) + " + " + money(MATERIALS_PER_EXTRA_WEEK, country) + "/wk x " + extraWeeks + " wks after week 6";
+  else note = money(MATERIALS_BASE, country) + " + " + money(MATERIALS_PER_EXTRA_WEEK, country) + "/wk x " + extraWeeks + " wks after week 7";
   return { total:total, note:note };
 }
 
@@ -1451,6 +1610,7 @@ function calculateJunior(pkg) {
     tuitionBeforeDiscount:packagePrice, discount:discountInput,
     discountAmount:discountAmount, discountLabel:"Discount (" + discountInput + "%)",
     discountShort:"Discount", extraDiscountPct:0, extraDiscountAmount:0, extraDiscountNote:"",
+    promoDiscountAmount:0, promoNote:"",
     tuitionFinal:tuitionFinal,
     regFee:regFee, matTotal:0, matNote:"", accomName:pkg.accom, accomRate:0,
     accomUnit:"week", accomWeeks:0, billedUnits:0, accomBase:0,
@@ -1519,7 +1679,16 @@ function calculateGeneric(prog) {
     discountLabel = "Tuition discount (" + discount + "%)";
     discountShort = "Discount";
   }
-  const tuitionFinal = tuitionBeforeDiscount - discountAmount - extraDiscountAmount;
+  /* flat promo amount (English courses, onshore and offshore), capped so tuition never goes negative */
+  let promoDiscountAmount = 0, promoNote = "";
+  if (!ccProg) {
+    const room = tuitionBeforeDiscount - discountAmount - extraDiscountAmount;
+    const tier = promoTierFor(duration);
+    /* applied automatically from the course length; $0 under 4 weeks or outside the promo dates */
+    promoDiscountAmount = Math.max(0, Math.min(autoPromoAmount(duration), room));
+    promoNote = PROMO.name + (tier && promoDiscountAmount === tier.amount ? " - " + tier.label : "");
+  }
+  const tuitionFinal = tuitionBeforeDiscount - discountAmount - extraDiscountAmount - promoDiscountAmount;
   const netRate      = duration > 0 ? tuitionFinal / duration : 0;
 
   /* accommodation */
@@ -1527,7 +1696,16 @@ function calculateGeneric(prog) {
     : (accom.unit === "month" ? Math.ceil(accomWeeks / 4)
       : accom.unit === "night" ? accomWeeks * 7
       : accomWeeks);
-  const accomBase   = accom.rate * billedUnits;
+  /* Weekly options with a monthly rate (YWCA 30-day rate from 30 days; GEC monthly
+     for bookings over 90 days): each full 30 days is billed at the monthly rate and
+     the remaining days at the weekly rate (rounded up to weeks), capped at one more month. */
+  let accomBase = accom.rate * billedUnits, accomMonths = 0, accomLeftWeeks = 0;
+  const stayDays = accomWeeks * 7;
+  if (!accom.none && accom.unit === "week" && accom.monthlyRate && accom.monthlyFromDays && stayDays >= accom.monthlyFromDays) {
+    accomMonths    = Math.floor(stayDays / 30);
+    accomLeftWeeks = Math.ceil((stayDays - accomMonths * 30) / 7);
+    accomBase = accomMonths * accom.monthlyRate + Math.min(accomLeftWeeks * accom.rate, accom.monthlyRate);
+  }
   const accomAppFee = accom.none ? 0 : (accom.applicationFee || 0);
   const accomDeposit = accom.none ? 0 : (accom.deposit || 0);
   const amenitiesUnits = accom.none || !accom.amenitiesFee ? 0
@@ -1536,7 +1714,12 @@ function calculateGeneric(prog) {
   const accomMinWeeks  = accom.minWeeks || 0;
   const accomMaxNights = accom.maxNights || 0;
   const pFee        = accom.none ? 0 : homestayPlacementFees[country];
-  const extraNightFee = (accom.none || !accom.extraNight) ? 0 : accom.extraNight * extraNights;
+  let extraNightRate = accom.extraNight || 0;
+  if (accom.extraNightHS && !isNaN(startDate.getTime())) {
+    const endStay = new Date(startDate); endStay.setDate(startDate.getDate() + accomWeeks * 7);
+    if (isHighSeasonMonth(country, endStay.getMonth() + 1)) extraNightRate = accom.extraNightHS;
+  }
+  const extraNightFee = (accom.none || !extraNightRate) ? 0 : extraNightRate * extraNights;
 
   let hsUnits = 0;
   if (!accom.none && accom.hsSurcharge && billedUnits > 0 && !isNaN(startDate.getTime())) {
@@ -1552,7 +1735,9 @@ function calculateGeneric(prog) {
   const hsTotal = hsUnits * hsRate;
 
   const dietFee = (specialDiet && !accom.none) ? specialDietWeekly * accomWeeks : 0;
-  const supplementFee = (country === "Canada" && studentType === "Minor" && !accom.none)
+  /* Minor fee applies to homestay full board / half board only (not roomstay or residences) */
+  const minorFeeApplies = accom.homestay && !/Roomstay/i.test(accom.name);
+  const supplementFee = (country === "Canada" && studentType === "Minor" && minorFeeApplies)
     ? MINOR_SUPPLEMENT_WEEKLY_RATE * accomWeeks : 0;
 
   /* other fees */
@@ -1567,10 +1752,15 @@ function calculateGeneric(prog) {
   const insFee   = optOutIns ? 0 : duration * 7 * insuranceRates[country];
   const electiveFee = electiveRate * duration;
   const changeFee   = changeCount * changeFees[country];
-  const i20Fee      = (country === "USA" && i20) ? I20_FEE : 0;
+  /* I-20 fee: added automatically for USA courses longer than I20_AUTO_WEEKS weeks;
+     the checkbox still adds it for shorter courses or a re-issue */
+  const i20Auto     = country === "USA" && duration > I20_AUTO_WEEKS;
+  const i20Fee      = (country === "USA" && (i20 || i20Auto)) ? I20_FEE : 0;
+  const i20Note     = i20Auto ? "Flat, courses over " + I20_AUTO_WEEKS + " weeks" : "Flat";
   const custodian   = country === "Canada" ? custodianFee : 0;
 
-  const total = tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
+  const extraProgList = ccProg ? [] : extraProgramsFor(country, campus, cat, optOutIns, Math.max(0, Math.min(discountInput, 100)));
+  const total = extraProgList.reduce(function(a, x) { return a + x.total; }, 0) + tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
     + accomAppFee + accomAmenities
     + dietFee + supplementFee + insFee + transferFee + electiveFee + lessonsFee
     + custodian + i20Fee + changeFee + ieltsExamFee;
@@ -1587,38 +1777,159 @@ function calculateGeneric(prog) {
     discountLabel:discountLabel, discountShort:discountShort,
     extraDiscountPct:extraDiscountPct, extraDiscountAmount:extraDiscountAmount,
     extraDiscountNote:extraDiscountNote,
+    promoDiscountAmount:promoDiscountAmount, promoNote:promoNote,
     tuitionFinal:tuitionFinal,
-    regFee:regFee, matTotal:matTotal, matNote:matNote,
+    regFee:regFee, matTotal:matTotal, matNote:matNote, extraProgs:extraProgList,
     accomName:accom.name, accomRate:accom.rate, accomUnit:accom.unit, accomWeeks:accomWeeks,
-    billedUnits:billedUnits, accomBase:accomBase, extraNights:extraNights, extraNightFee:extraNightFee,
+    billedUnits:billedUnits, accomBase:accomBase, accomMonths:accomMonths, accomLeftWeeks:accomLeftWeeks,
+    accomMonthlyRate:accom.monthlyRate || 0,
+    accomTaxNote:(/^YWCA/.test(accom.name) && accomWeeks > 0 && accomWeeks * 7 < 30) ? "taxes apply to stays under 30 days (not included)" : "",
+    accomAmenitiesLabel:accom.amenitiesLabel || "", accomMinAge:accomMinAgeFor(country, campus, accom), extraNights:extraNights, extraNightFee:extraNightFee,
     accomAppFee:accomAppFee, accomDeposit:accomDeposit, accomAmenities:accomAmenities,
     amenitiesUnits:amenitiesUnits, accomMinWeeks:accomMinWeeks, accomMaxNights:accomMaxNights,
     pFee:pFee, hsUnits:hsUnits, hsRate:hsRate, hsTotal:hsTotal,
     dietFee:dietFee, studentType:studentType, supplementFee:supplementFee,
     insFee:insFee, transferType:transferType, transferFee:transferFee, optOutIns:optOutIns,
     electiveRate:electiveRate, electiveFee:electiveFee, lessonsFee:lessonsFee,
-    custodianFee:custodian, i20Fee:i20Fee, changeCount:changeCount, changeFee:changeFee,
+    custodianFee:custodian, i20Fee:i20Fee, i20Note:i20Note, changeCount:changeCount, changeFee:changeFee,
     ieltsExamFee:ieltsExamFee,
     total:total
   };
 }
 
+/* Course end date: the Friday of the final week of study (free weeks included).
+   A 1-week course starting Monday 9 Nov ends Friday 13 Nov. */
+function courseEndDate(startISO, weeks) {
+  if (!startISO || !(weeks > 0)) return "";
+  const d = new Date(startISO + "T00:00:00");
+  if (isNaN(d.getTime())) return "";
+  d.setDate(d.getDate() + (weeks - 1) * 7);
+  d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7));   /* forward to Friday */
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, "0"), dd = String(d.getDate()).padStart(2, "0");
+  return y + "-" + m + "-" + dd;
+}
+function formatQuoteDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso + "T00:00:00");
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString("en-CA", { weekday:"short", day:"numeric", month:"long", year:"numeric" });
+}
+
+/* =========================================================================
+   SECOND PROGRAM (Halifax): the same student continues into a second program,
+   e.g. General English then UCP. Program 2 adds its own tuition, materials and
+   insurance; registration, accommodation and other fees stay with program 1.
+   ========================================================================= */
+const MAX_EXTRA_PROGRAMS = 5;
+/* Programs not offered as an extra program, per campus */
+const EXTRA_PROGRAM_EXCLUDE = { Halifax:["UCP 300"] };
+function secondProgramAvailable() {
+  return !!document.getElementById("country").value && !isJunior() && !isCareerCollege();
+}
+function extraProgramOptions() {
+  const campus  = document.getElementById("campus").value;
+  const exclude = EXTRA_PROGRAM_EXCLUDE[campus] || [];
+  return Array.prototype.map.call(document.getElementById("program-type").options, function(o) { return { v:o.value, t:o.text }; })
+    .filter(function(o) { return exclude.indexOf(o.v) === -1; });
+}
+function addExtraProgramRow() {
+  const box = document.getElementById("extra-prog-rows");
+  if (box.children.length >= MAX_EXTRA_PROGRAMS) return;
+  const row = document.createElement("div");
+  row.className = "extra-prog-row";
+  row.style.cssText = "display:grid; grid-template-columns:2fr 0.8fr auto; gap:8px; align-items:end;";
+  row.innerHTML =
+    '<div><label class="extra-prog-label"></label><select class="extra-prog-select"></select></div>' +
+    '<div><label>Weeks</label><input type="number" class="extra-prog-weeks" min="1" value="' + (parseInt(document.getElementById("duration").value) || 4) + '"></div>' +
+    '<button type="button" title="Remove this program" onclick="removeExtraProgramRow(this)" ' +
+    'style="margin-bottom:10px; padding:8px 11px; border:none; border-radius:5px; background:#c0392b; color:#fff; cursor:pointer;">&times;</button>';
+  box.appendChild(row);
+  updateSecondProgram();
+  const sel = row.querySelector("select");
+  if (sel.options.length) sel.value = sel.options[0].value;
+}
+function removeExtraProgramRow(btn) {
+  const row = btn.closest(".extra-prog-row");
+  if (row) row.remove();
+  updateSecondProgram();
+}
+function updateSecondProgram() {
+  const wrap = document.getElementById("second-prog-wrap");
+  if (!wrap) return;
+  const avail = secondProgramAvailable();
+  wrap.style.display = avail ? "block" : "none";
+  const box = document.getElementById("extra-prog-rows");
+  if (!avail) box.innerHTML = "";
+  const opts = extraProgramOptions();
+  const html = opts.map(function(o) { return '<option value="' + o.v + '">' + o.t + '</option>'; }).join("");
+  Array.prototype.forEach.call(box.children, function(row, i) {
+    row.querySelector(".extra-prog-label").textContent = "Program " + (i + 2);
+    const sel = row.querySelector("select"), keep = sel.value;
+    sel.innerHTML = html;
+    if (opts.some(function(o) { return o.v === keep; })) sel.value = keep;
+  });
+  const n = box.children.length;
+  document.getElementById("extra-prog-add").style.display = n >= MAX_EXTRA_PROGRAMS ? "none" : "inline-block";
+  document.getElementById("extra-prog-add").textContent = n ? "+ Add another program" : "+ Add a program";
+  document.getElementById("second-prog-hint").style.display = n ? "block" : "none";
+}
+/* One extra program's figures (tuition, materials, insurance) */
+function extraProgramFigures(n, prog, weeks, country, campus, cat, optOutIns, discPct) {
+  /* UCP has one published (block) price with no onshore rate, so extra programs
+     are always priced at that price; the discount % is then taken off it */
+  const pp  = programPricing(prog, country, campus, specialPrograms[prog] ? "offshore" : cat, weeks);
+  const mat = calculateMaterialFee(country, campus, weeks);
+  const matTotal = pp.materialsOverride !== null && pp.materialsOverride !== undefined ? pp.materialsOverride : mat.total;
+  const insFee   = optOutIns ? 0 : weeks * 7 * insuranceRates[country];
+  return {
+    n:n, prog:prog, label:(programLabels[prog] || prog), weeks:weeks,
+    tuitionBefore:pp.tuition, discPct:discPct || 0, discAmount:pp.tuition * ((discPct || 0) / 100),
+    tuition:pp.tuition * (1 - (discPct || 0) / 100),
+    tuitionNote:pp.rateNote || (money(pp.rate, country) + "/wk x " + weeks + " wks"),
+    matTotal:matTotal, matNote:pp.materialsNote || mat.note, insFee:insFee,
+    insNote:money(insuranceRates[country], country) + "/day x " + (weeks * 7) + " days",
+    total:pp.tuition * (1 - (discPct || 0) / 100) + matTotal + insFee
+  };
+}
+/* Every additional program for this student, in order (program 2, 3, ...) */
+function extraProgramsFor(country, campus, cat, optOutIns, discPct) {
+  if (!secondProgramAvailable()) return [];
+  const out = [];
+  document.querySelectorAll("#extra-prog-rows .extra-prog-row").forEach(function(row) {
+    const prog  = row.querySelector("select").value;
+    const weeks = parseInt(row.querySelector(".extra-prog-weeks").value) || 0;
+    if (prog && weeks >= 1) out.push(extraProgramFigures(out.length + 2, prog, weeks, country, campus, cat, optOutIns, discPct));
+  });
+  return out;
+}
+function extraProgs(dd) { return (dd && dd.extraProgs) || []; }
+function sumExtra(dd, k) { return extraProgs(dd).reduce(function(a, x) { return a + x[k]; }, 0); }
+/* Commissionable tuition: program 1 after discounts plus program 2 tuition */
+function commissionableTuition(dd) { return dd.tuitionFinal + sumExtra(dd, "tuition"); }
+/* Study weeks across both programs (without free weeks) */
+function studyWeeks(dd) { return (parseInt(dd.duration) || 0) + sumExtra(dd, "weeks"); }
+
 /* Shared quote header lines, used by screen, PDF, copy HTML and copy text */
 function quoteHeaderRows(d, extra) {
   const hsDur = d.accomWeeks;
   const freeWeeks = d.junior ? 0 : (parseInt(document.getElementById("free-weeks").value) || 0);
-  const totalWeeks = parseInt(d.duration) + freeWeeks;
+  const totalWeeks = studyWeeks(d) + freeWeeks;
   
   let durationText = d.duration + " weeks";
   if (freeWeeks > 0) {
     durationText = d.duration + " weeks + " + freeWeeks + " FREE";
   }
+  if (extraProgs(d).length) durationText = "Program 1: " + durationText +
+    extraProgs(d).map(function(x) { return " | Program " + x.n + ": " + x.weeks + " weeks"; }).join("") +
+    " (" + studyWeeks(d) + " weeks of study)";
   
   const rows = [];
   /* Junior has no offshore/onshore split - the category selector is hidden for it */
   if (!d.junior) rows.push(["Category", d.cat.toUpperCase()]);
   rows.push(["School", d.school]);
   if (extra && extra.programsCompared) rows.push(["Programs compared", extra.programsCompared]);
+  else if (extraProgs(d).length) rows.push(["Programs", "1. " + d.progLabel +
+    extraProgs(d).map(function(x) { return "  then  " + x.n + ". " + x.label; }).join("")]);
   else rows.push(["Program", d.progLabel]);
   rows.push(
     ["Campus",            d.campus + ", " + d.country],
@@ -1639,9 +1950,12 @@ function quoteHeaderRows(d, extra) {
       ["Accommodation",     d.accomName + (hsDur > 0 ? " (" + hsDur + " wks)" : "")],
       ["Airport transfer",  d.transferType],
       ["Medical insurance", d.optOutIns ? "Opted out" : "Included"],
-      ["Student type",      d.studentType + (d.supplementFee > 0 ? " (minor supplement applies)" : "")],
-      ["Start date",        document.getElementById("start-date").value]
+      ["Student type",      d.studentType + (d.supplementFee > 0 ? " (minor supplement applies)" : "")]
     );
+    const startISO = document.getElementById("start-date").value;
+    const endISO   = courseEndDate(startISO, totalWeeks);
+    rows.push(["Start date", formatQuoteDate(startISO)]);
+    if (endISO) rows.push(["End date", formatQuoteDate(endISO)]);
   }
   if (d.isExtension) rows.push(["Quote type", "Course extension (enrolment fee waived)"]);
   if (d.fixedRateStart) rows.push(["Course start", d.fixedRateStart]);
@@ -1655,6 +1969,161 @@ function quoteHeaderRows(d, extra) {
     if (d.juniorPkg.room && d.juniorPkg.room !== "-") rows.push(["Room type", d.juniorPkg.room]);
   }
   return rows;
+}
+
+/* =========================================================================
+   GROUP QUOTES (number of students)
+   The fee breakdown is always for one student. With 2+ students the quote adds
+   a group summary: same program = per-student total x number of students;
+   different programs = each extra student priced on their own program, with
+   every other setting (dates, accommodation, discounts...) shared.
+   ========================================================================= */
+let lastGroup = null;
+
+function groupCount() {
+  return parseInt((document.getElementById("student-count") || {}).value) || 1;
+}
+function groupMode() {
+  return (document.getElementById("group-mode") || {}).value || "same";
+}
+const groupFieldCache = {};
+function renderGroupStudents() {
+  const n    = groupCount();
+  const mode = groupMode();
+  document.getElementById("group-mode-wrap").style.display = n > 1 ? "block" : "none";
+  const box  = document.getElementById("group-students");
+  /* remember entries even while the student rows are hidden */
+  box.querySelectorAll("select, input").forEach(function(el) { groupFieldCache[el.id] = el.value; });
+  const prev = groupFieldCache;
+  box.innerHTML = "";
+  if (n < 2 || mode !== "different") return;
+  const main = document.getElementById("program-type");
+  const fieldCss = 'width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:10px; background-color:#f9f9f9; color:#333; font-size:13px;';
+  let html = '';
+  for (let i = 2; i <= n; i++) {
+    html += '<div style="padding:8px 10px 0; margin-bottom:8px; background:#f7f7fb; border-radius:5px; border-left:3px solid #534AB7;">' +
+            '<div style="font-weight:bold; font-size:12px; color:#534AB7; margin-bottom:6px;">Student ' + i + '</div>' +
+            '<div style="display:grid; grid-template-columns:2fr 1.3fr 0.8fr; gap:8px;">' +
+            '<div><label for="student-prog-' + i + '">Program</label><select id="student-prog-' + i + '">' + main.innerHTML + '</select></div>' +
+            '<div><label for="student-start-' + i + '">Start date</label><input type="date" id="student-start-' + i + '" style="' + fieldCss + '"></div>' +
+            '<div><label for="student-weeks-' + i + '">Weeks</label><input type="number" min="1" id="student-weeks-' + i + '" style="' + fieldCss + '"></div>' +
+            '</div></div>';
+  }
+  box.innerHTML = html;
+  for (let i = 2; i <= n; i++) {
+    const sel = document.getElementById("student-prog-" + i);
+    const want = prev["student-prog-" + i];
+    const ok = want && Array.prototype.some.call(sel.options, function(o) { return o.value === want; });
+    sel.value = ok ? want : main.value;
+    document.getElementById("student-start-" + i).value = prev["student-start-" + i] || document.getElementById("start-date").value;
+    document.getElementById("student-weeks-" + i).value = prev["student-weeks-" + i] || document.getElementById("duration").value;
+  }
+}
+/* Price one student on their own program, start date and weeks. Every other
+   setting (accommodation, extras, discounts...) is shared with student 1. */
+function calculateForStudent(prog, startISO, weeks) {
+  const sd = document.getElementById("start-date"), du = document.getElementById("duration");
+  const hd = document.getElementById("homestay-duration");
+  const keepStart = sd.value, keepWeeks = du.value, keepAccom = hd ? hd.value : null;
+  try {
+    /* accommodation weeks follow the student's course weeks when student 1's do */
+    if (hd && weeks && parseInt(hd.value) === parseInt(du.value)) hd.value = String(weeks);
+    if (startISO) sd.value = startISO;
+    if (weeks) du.value = String(weeks);
+    return calculateGeneric(prog);
+  } finally {
+    sd.value = keepStart; du.value = keepWeeks;
+    if (hd) hd.value = keepAccom;
+  }
+}
+/* "Start ... | N weeks | End ..." line for a student in a different-programs group */
+function studentSchedule(st, g) {
+  if (!g || g.count < 2 || g.same || !st.start) return "";
+  const free = parseInt((document.getElementById("free-weeks") || {}).value) || 0;
+  const end  = courseEndDate(st.start, (parseInt(st.weeks) || 0) + free);
+  return "Start: " + formatQuoteDate(st.start) + " | " + st.weeks + " weeks" + (free > 0 ? " + " + free + " free" : "") +
+         (end ? " | End: " + formatQuoteDate(end) : "");
+}
+function buildQuoteGroup(d) {
+  const n = groupCount();
+  if (n < 2) return { count:1, same:true, students:[{ n:1, label:d.progLabel, total:d.total, d:d }], grand:d.total };
+  const mode = groupMode();
+  const mainStart = document.getElementById("start-date").value;
+  const mainWeeks = parseInt(document.getElementById("duration").value) || 0;
+  const students = [{ n:1, label:d.progLabel, total:d.total, d:d, start:mainStart, weeks:mainWeeks }];
+  for (let i = 2; i <= n; i++) {
+    let di = d, start = mainStart, weeks = mainWeeks;
+    if (mode === "different") {
+      const sel  = document.getElementById("student-prog-" + i);
+      const prog = sel ? sel.value : d.prog;
+      start = (document.getElementById("student-start-" + i) || {}).value || mainStart;
+      weeks = parseInt((document.getElementById("student-weeks-" + i) || {}).value) || mainWeeks;
+      di = (prog === d.prog && start === mainStart && weeks === mainWeeks) ? d : calculateForStudent(prog, start, weeks);
+    }
+    students.push({ n:i, label:di.progLabel, total:di.total, d:di, start:start, weeks:weeks });
+  }
+  const grand = students.reduce(function(a, st) { return a + st.total; }, 0);
+  return { count:n, same:mode !== "different", students:students, grand:grand };
+}
+/* What the TOTAL line is called: plain for one student, per student for a group */
+function totalLabelFor(g, n) {
+  if (!g || g.count < 2) return "TOTAL";
+  return "TOTAL (Student " + (n || 1) + ")";
+}
+/* Section heading above each student's breakdown in a group quote */
+function studentHeading(st) { return "Student " + st.n + " - " + st.label; }
+/* The students after Student 1, each with their own full breakdown */
+function extraStudents(g) { return (g && g.count > 1) ? g.students.slice(1) : []; }
+/* "Net" button: adds a Net (Agent) line under each TOTAL in the breakdown.
+   Net (Agent) = total - commission, commission = Agent commission % of tuition
+   after discounts. Stays on for later quotes until switched off or cleared. */
+let showNetAgent = false;
+function netCommissionRate() {
+  return parseFloat((document.getElementById("commission") || {}).value) || 0;
+}
+function netAgentOf(dd) { return dd.total - commissionableTuition(dd) * (netCommissionRate() / 100); }
+function netAgentLabel() { return "Net (Agent)"; }
+function netAgentNote()  { return "Total less " + netCommissionRate() + "% agent commission on tuition"; }
+function updateNetButton() {
+  const b = document.getElementById("net-btn");
+  if (b) { b.textContent = showNetAgent ? "Hide net" : "Net"; b.style.opacity = showNetAgent ? "0.85" : "1"; }
+}
+function toggleNetInBreakdown() {
+  if (lastMode === "comparison") { calculateNetComparison(); return; }
+  showNetAgent = !showNetAgent;
+  updateNetButton();
+  if (lastCalcData) {
+    const keep = lastAgent;          /* keep any Calculate net / ASP results */
+    calculateQuote();
+    if (keep) { lastAgent = keep; renderAgentResult(); }
+  }
+}
+
+/* Group summary rows shown after the TOTAL: [label, amount] */
+function groupSummaryRows(g, country) {
+  if (!g || g.count < 2) return [];
+  const rows = [];
+  g.students.forEach(function(st) { rows.push([studentHeading(st), money(st.total, country)]); });
+  rows.push(["GROUP TOTAL (" + g.count + " students)", money(g.grand, country)]);
+  if (showNetAgent) {
+    const net = g.students.reduce(function(a, st) { return a + netAgentOf(st.d); }, 0);
+    rows.push(["GROUP " + netAgentLabel().toUpperCase(), money(net, country)]);
+  }
+  return rows;
+}
+/* Notes printed under every total: promo validity and the per-student disclaimer */
+function quoteNotes(d, g) {
+  const notes = [];
+  if (d.studentType === "Minor" && d.accomMinAge >= 18) {
+    notes.unshift("WARNING: minimum age for " + d.accomName + " is " + d.accomMinAge + ". Not available to minors - choose homestay " + (d.country === "USA" ? "half board." : "full or half board."));
+  }
+  const promoUsed = d.promoDiscountAmount > 0 || (g && g.students.some(function(st) { return st.d && st.d.promoDiscountAmount > 0; }));
+  if (promoUsed) {
+    notes.push(PROMO.name + ": " + PROMO.validity + ".");
+  }
+  if (!g || g.count < 2) notes.push("This price is for one student only.");
+  else notes.push("Each price above is for one student. The group total covers " + (g.count === 2 ? "both students." : "all " + g.count + " students."));
+  return notes;
 }
 
 /* Shared fee row builder used by the on-screen quote, PDF, and copy output */
@@ -1675,7 +2144,7 @@ function buildFeeRows(d) {
     add(d.discountLabel, d.discountAmount,
         isSchol ? "Flat award, " + fmtPct(d.discount) + "% of tuition"
                 : fmtPct(d.discount) + "% off regular tuition", true);
-    if (!(d.extraDiscountAmount > 0)) {
+    if (!(d.extraDiscountAmount > 0) && !(d.promoDiscountAmount > 0)) {
       add("Tuition (after " + word + ")", d.tuitionFinal,
           money(d.netRate, d.country) + "/wk" + (d.onshore ? " onshore rate" : ""));
     }
@@ -1683,23 +2152,46 @@ function buildFeeRows(d) {
   if (d.extraDiscountAmount > 0) {
     add("Extra discount (" + fmtPct(d.extraDiscountPct) + "%)",
         d.extraDiscountAmount, d.extraDiscountNote, true);
+  }
+  if (d.promoDiscountAmount > 0) {
+    add("Promo discount", d.promoDiscountAmount, d.promoNote, true);
+  }
+  if (d.extraDiscountAmount > 0 || d.promoDiscountAmount > 0) {
     add("Tuition (after discounts)", d.tuitionFinal,
         money(d.netRate, d.country) + "/wk net");
   }
   if (d.regFee > 0) add("Registration / enrolment", d.regFee, d.junior ? "Registration for individuals" : "Flat");
   else if (d.isExtension) add("Registration / enrolment", 0, "Waived - course extension");
   /* Junior packages include course materials in the package price */
-  if (!d.junior) add("Course materials", d.matTotal, d.matNote);
+  if (!d.junior) add(extraProgs(d).length ? "Course materials (program 1)" : "Course materials", d.matTotal, d.matNote);
+  extraProgs(d).forEach(function(x) {
+    add("Program " + x.n + " tuition - " + x.label, x.tuitionBefore, x.tuitionNote);
+    if (x.discAmount > 0) {
+      add("Program " + x.n + " discount (" + fmtPct(x.discPct) + "%)", x.discAmount,
+          fmtPct(x.discPct) + "% off " + money(x.tuitionBefore, d.country), true);
+      add("Program " + x.n + " tuition (after discount)", x.tuition, "");
+    }
+    add("Program " + x.n + " materials", x.matTotal, x.matNote);
+    if (x.insFee > 0) add("Program " + x.n + " insurance", x.insFee, x.insNote);
+  });
   if (d.accomBase > 0) {
     let aNote = money(d.accomRate, d.country) + "/" + d.accomUnit + " x " + d.billedUnits + " " + d.accomUnit + (d.billedUnits === 1 ? "" : "s");
+    if (d.accomMonths > 0) {
+      const leftCost = d.accomLeftWeeks * d.accomRate;
+      aNote = money(d.accomMonthlyRate, d.country) + "/month x " + d.accomMonths + " (30-day rate)";
+      if (d.accomLeftWeeks > 0) aNote += leftCost > d.accomMonthlyRate
+        ? " + 1 more month for the last " + d.accomLeftWeeks + " wks (cheaper than weekly)"
+        : " + " + money(d.accomRate, d.country) + "/week x " + d.accomLeftWeeks;
+    }
     if (d.accomDeposit > 0) aNote += "; refundable security deposit " + money(d.accomDeposit, d.country) + " (not in total)";
     if (d.accomMinWeeks > 0 && d.accomWeeks < d.accomMinWeeks) aNote += "; minimum stay " + d.accomMinWeeks + " weeks";
+    if (d.accomTaxNote) aNote += "; " + d.accomTaxNote;
     if (d.accomMaxNights > 0) aNote += "; maximum stay " + d.accomMaxNights + " nights";
     add("Accommodation - " + d.accomName, d.accomBase, aNote);
   }
   if (d.extraNightFee > 0) add("Extra nights", d.extraNightFee, money(d.extraNightFee / d.extraNights, d.country) + "/night x " + d.extraNights);
   if (d.accomAppFee > 0) add("Residence application fee", d.accomAppFee, "Flat, non-refundable");
-  if (d.accomAmenities > 0) add("Residence amenities fee", d.accomAmenities,
+  if (d.accomAmenities > 0) add(d.accomAmenitiesLabel ? d.accomAmenitiesLabel : "Residence amenities fee", d.accomAmenities,
       d.amenitiesUnits > 1 ? money(d.accomAmenities / d.amenitiesUnits, d.country) + "/month x " + d.amenitiesUnits : "Flat");
   if (d.pFee > 0) add("Accommodation placement", d.pFee, "Flat, non-refundable");
   if (d.hsTotal > 0) add("High season surcharge", d.hsTotal, money(d.hsRate, d.country) + " x " + d.hsUnits + " " + d.accomUnit + (d.hsUnits === 1 ? "" : "s"));
@@ -1713,7 +2205,7 @@ function buildFeeRows(d) {
   if (d.electiveFee > 0) add("Specialised elective add-on", d.electiveFee, money(d.electiveRate, d.country) + "/wk x " + d.duration + " wks");
   if (d.lessonsFee > 0) add("Private / semi-private lessons", d.lessonsFee, "Package");
   if (d.custodianFee > 0) add("Custodianship", d.custodianFee, "Flat");
-  if (d.i20Fee > 0) add("I-20 processing / re-issue", d.i20Fee, "Flat");
+  if (d.i20Fee > 0) add(d.i20Note && d.i20Note !== "Flat" ? "I-20 fee" : "I-20 processing / re-issue", d.i20Fee, d.i20Note || "Flat");
   if (d.changeFee > 0) add("Course / accommodation changes", d.changeFee, money(changeFees[d.country], d.country) + " x " + d.changeCount);
   if (d.ieltsExamFee > 0) add("IELTS exam", d.ieltsExamFee, "Fees and taxes vary by test centre");
   return rows;
@@ -1732,15 +2224,33 @@ function calculateQuote() {
   lastMode     = 'single';
   lastCalcData = d;
   lastCompNet  = null;
+  lastCompASP  = null;
+  lastAgent    = null;
+  lastGroup    = buildQuoteGroup(d);
+  const g      = lastGroup;
 
-  let body = "";
-  buildFeeRows(d).forEach(function(r) {
-    const val = r.negative
-      ? '<span class="discount-line">-' + money(r.value, d.country) + '</span>'
-      : money(r.value, d.country);
-    body += r.label + ": " + val
-      + (r.note ? ' <span class="unit-rate">(' + r.note + ')</span>' : '') + '<br>';
-  });
+  function screenRows(dd) {
+    let out = "";
+    buildFeeRows(dd).forEach(function(r) {
+      const val = r.negative
+        ? '<span class="discount-line">-' + money(r.value, dd.country) + '</span>'
+        : money(r.value, dd.country);
+      out += r.label + ": " + val
+        + (r.note ? ' <span class="unit-rate">(' + r.note + ')</span>' : '') + '<br>';
+    });
+    return out;
+  }
+  function screenNet(dd) {
+    if (!showNetAgent) return '';
+    return '<br><strong style="font-size:1.15em;color:#534AB7;">' + netAgentLabel() + ': ' + money(netAgentOf(dd), dd.country) +
+           '</strong> <span class="unit-rate">(' + netAgentNote() + ')</span>';
+  }
+  const stHead = function(st) {
+    const sch = studentSchedule(st, g);
+    return '<div style="font-weight:bold;color:#534AB7;font-size:1.05em;margin:4px 0 ' + (sch ? '2px' : '6px') + ';">' + studentHeading(st) + '</div>' +
+           (sch ? '<div style="font-size:12px;color:#555;margin-bottom:6px;">' + sch + '</div>' : '');
+  };
+  let body = (g.count > 1 ? stHead(g.students[0]) : "") + screenRows(d);
 
   let head = "";
   quoteHeaderRows(d).forEach(function(r) {
@@ -1750,7 +2260,23 @@ function calculateQuote() {
   document.getElementById("total-price").innerHTML =
     '<div style="border-bottom:1px solid #ddd;padding-bottom:10px;margin-bottom:10px;">' + head + '</div>' +
     body +
-    '<br><strong style="font-size:1.3em;color:#0077cc;">TOTAL: ' + money(d.total, d.country) + '</strong>';
+    '<br><strong style="font-size:1.3em;color:#0077cc;">' + totalLabelFor(g) + ': ' + money(d.total, d.country) + '</strong>' +
+    screenNet(d) +
+    extraStudents(g).map(function(st) {
+      return '<div style="border-top:1px solid #ddd;margin-top:14px;padding-top:10px;">' + stHead(st) + screenRows(st.d) +
+             '<br><strong style="font-size:1.3em;color:#0077cc;">' + totalLabelFor(g, st.n) + ': ' + money(st.total, st.d.country) + '</strong>' +
+             screenNet(st.d) + '</div>';
+    }).join('') +
+    (g.count > 1
+      ? '<div style="margin-top:10px;padding:8px 10px;background:#eef7ff;border-radius:4px;">' +
+        groupSummaryRows(g, d.country).map(function(r, i, arr) {
+          const tot = /^GROUP TOTAL/.test(r[0]), net = /^GROUP NET/.test(r[0]);
+          if (net) return '<strong style="font-size:1.1em;color:#534AB7;">' + r[0] + ': ' + r[1] + '</strong>';
+          return (tot ? '<strong style="font-size:1.15em;color:#0077cc;">' : '') + r[0] + ': ' + r[1] + (tot ? '</strong>' : '');
+        }).join('<br>') + '</div>'
+      : '') +
+    '<div style="margin-top:8px;font-size:11px;color:#777;">' +
+      quoteNotes(d, g).map(function(n) { return '* ' + n; }).join('<br>') + '</div>';
 
   document.getElementById("total-price").style.display = "block";
   document.getElementById("action-buttons").style.display = "block";
@@ -1768,6 +2294,7 @@ const comparisonRows = [
   { label:"Tuition (before discount)", key:"tuitionBeforeDiscount" },
   { label:"Discount",                  key:"discountAmount", negative:true },
   { label:"Extra discount",            key:"extraDiscountAmount", negative:true },
+  { label:"Promo discount",            key:"promoDiscountAmount", negative:true },
   { label:"Tuition (after discount)",  key:"tuitionFinal" },
   { label:"Registration",              key:"regFee" },
   { label:"Materials",                 key:"matTotal" },
@@ -1861,6 +2388,8 @@ function calculateComparison() {
   });
   lastCompResults = results;
   lastCompNet  = null;
+  lastCompASP  = null;
+  lastAgent    = null;
   lastMode     = 'comparison';
   lastDuration = parseInt(document.getElementById("duration").value) || 1;
   lastCalcData = null;
@@ -1913,14 +2442,77 @@ function computeASP(tuitionAfterDiscount, commissionRate, enrolmentFee, weeks) {
   return { commissionAmt:commissionAmt, asp:asp };
 }
 
+/* Agent figures for the current single quote, per student and for the group.
+   Commission is a % of tuition after discounts; net = total - commission;
+   ASP = (tuition - commission + enrolment fee) / weeks. Group ASP is the
+   group's combined (tuition - commission + enrolment) over combined weeks. */
+function agentFigures(rate, enrol) {
+  const d = lastCalcData;
+  const g = lastGroup || buildQuoteGroup(d);
+  const rows = g.students.map(function(st) {
+    const dd    = st.d;
+    const weeks = studyWeeks(dd) || lastDuration || 1;
+    const tuit  = commissionableTuition(dd);
+    const comm  = tuit * (rate / 100);
+    return { n:st.n, label:studentHeading(st), country:dd.country, tuition:tuit, comm:comm,
+             total:dd.total, net:dd.total - comm, weeks:weeks, asp:(tuit - comm + enrol) / weeks };
+  });
+  const sum = function(k) { return rows.reduce(function(a, r) { return a + r[k]; }, 0); };
+  const grp = { comm:sum("comm"), net:sum("net"), weeks:sum("weeks"),
+                asp:(sum("tuition") - sum("comm") + enrol * rows.length) / (sum("weeks") || 1) };
+  return { rate:rate, enrol:enrol, count:g.count, country:d.country, rows:rows, group:grp };
+}
+/* Rows for the agent summary in every single-quote output: {label, value, negative, strong} */
+function agentSummaryRows() {
+  if (!lastAgent || lastMode !== "single" || !lastCalcData) return [];
+  const f = lastAgent.figs, out = [], c = f.country, multi = f.count > 1;
+  f.rows.forEach(function(r) {
+    const pre = multi ? "Student " + r.n + " " : "";
+    if (lastAgent.net) {
+      out.push({ label:(multi ? pre + "commission" : "Commission") + " (" + f.rate + "% of tuition)", value:"-" + money(r.comm, c), negative:true });
+      out.push({ label:(multi ? pre + "net to OIEG" : "Net to OIEG"), value:money(r.net, c), strong:!multi });
+    }
+    if (lastAgent.asp) out.push({ label:(multi ? pre + "ASP" : "ASP") + " (per week)", value:money(r.asp, c) + "/wk", strong:!multi });
+  });
+  if (multi) {
+    if (lastAgent.net) {
+      out.push({ label:"Group commission", value:"-" + money(f.group.comm, c), negative:true });
+      out.push({ label:"GROUP NET TO OIEG", value:money(f.group.net, c), strong:true });
+    }
+    if (lastAgent.asp) out.push({ label:"GROUP ASP (per week)", value:money(f.group.asp, c) + "/wk", strong:true });
+  }
+  return out;
+}
+function agentSummaryNote() {
+  if (!lastAgent) return "";
+  const bits = [];
+  if (lastAgent.net) bits.push("Net to OIEG = total - commission");
+  if (lastAgent.asp) bits.push("ASP = (tuition - commission + enrolment fee " + money(lastAgent.enrol, lastAgent.figs.country) + ") / weeks");
+  return "Commission " + lastAgent.figs.rate + "% of tuition after discounts. " + bits.join(". ") + ".";
+}
+function renderAgentResult() {
+  const rows = agentSummaryRows();
+  const out  = document.getElementById("agent-result");
+  out.innerHTML = rows.map(function(r) {
+    const val = r.negative ? '<span class="discount-line">' + r.value + '</span>' : r.value;
+    return r.strong ? '<span class="asp-highlight">' + r.label + ': ' + val + '</span>' : r.label + ': ' + val;
+  }).join('<br>') +
+  '<br><span style="font-size:11px;color:#999;">' + agentSummaryNote() + '<br>Included in the PDF, copy and email quote.</span>';
+  out.style.display = "block";
+}
+function setAgent(kind) {
+  const rate  = parseFloat(document.getElementById("commission").value) || 0;
+  const enrol = parseFloat(document.getElementById("enrolment-fee").value) || 0;
+  const keep  = lastAgent && lastAgent.rate === rate && lastAgent.enrol === enrol ? lastAgent : { net:false, asp:false };
+  lastAgent = { net:keep.net, asp:keep.asp, rate:rate, enrol:enrol, figs:agentFigures(rate, enrol) };
+  lastAgent[kind] = true;
+  renderAgentResult();
+}
+
 function calculateCommission() {
-  const rate = parseFloat(document.getElementById("commission").value) || 0;
-  const amt  = lastTuitionAfterDiscount * (rate / 100);
-  const country = lastCalcData ? lastCalcData.country : document.getElementById("country").value;
-  document.getElementById("agent-result").innerHTML =
-    '<strong>Commission:</strong> ' + money(amt, country) + '<br>' +
-    '<strong>Net to OIEG:</strong> ' + money(lastTotal - amt, country);
-  document.getElementById("agent-result").style.display = "block";
+  if (lastMode === "comparison") { calculateNetComparison(); return; }
+  if (!lastCalcData) return;
+  setAgent("net");
 }
 
 function calculateNetComparison() {
@@ -1969,25 +2561,18 @@ function calculateASP() {
   const country  = lastCalcData ? lastCalcData.country : document.getElementById("country").value;
 
   if (lastMode === 'single') {
-    const r = computeASP(lastTuitionAfterDiscount, commRate, enrolFee, weeks);
-    const commLine = commRate > 0
-      ? 'Commission (' + commRate + '% of tuition): <span class="discount-line">-' + money(r.commissionAmt, country) + '</span><br>' : '';
-    document.getElementById("agent-result").innerHTML =
-      commLine +
-      'Tuition after commission: ' + money(lastTuitionAfterDiscount - r.commissionAmt, country) + '<br>' +
-      'Enrolment fee: ' + money(enrolFee, country) + '<br>' +
-      'Duration: ' + weeks + ' weeks<br>' +
-      '<span class="asp-highlight">ASP: ' + money(r.asp, country) + ' / week</span><br>' +
-      '<span style="font-size:11px;color:#999;">Formula: (tuition - commission + enrolment fee) / weeks</span>';
-    document.getElementById("agent-result").style.display = "block";
+    if (!lastCalcData) return;
+    setAgent("asp");
   } else if (lastMode === 'comparison' && lastCompResults.length) {
+    lastCompASP = { rate:commRate, enrol:enrolFee, weeks:weeks, values:lastCompResults.map(function(r) {
+      return { asp:computeASP(r.data.tuitionFinal, commRate, enrolFee, weeks).asp, country:r.data.country };
+    }) };
     const aspRow = document.getElementById("asp-comp-row");
     if (aspRow) {
       aspRow.style.display = "";
-      lastCompResults.forEach(function(r, i) {
-        const a = computeASP(r.data.tuitionFinal, commRate, enrolFee, weeks);
+      lastCompASP.values.forEach(function(v, i) {
         const cell = document.getElementById("asp-comp-" + i);
-        if (cell) cell.textContent = money(a.asp, r.data.country) + "/wk";
+        if (cell) cell.textContent = money(v.asp, v.country) + "/wk";
       });
     }
     document.getElementById("agent-result").innerHTML =
@@ -2001,6 +2586,103 @@ function calculateASP() {
 /* =========================================================================
    PDF
    ========================================================================= */
+/* Draws the on-screen weekly schedule onto a new PDF page, cell by cell with the
+   same colours. Uses whatever schedule is showing for the quoted program. */
+/* Comparison PDFs: page 2 shows the Intensive 30 schedule as the sample */
+function drawComparisonSchedule(doc, margin, pageW) {
+  const sel = document.getElementById("program-type");
+  const has = Array.prototype.some.call(sel.options, function(o) { return o.value === "Intensive 30"; });
+  if (!has) return;                       /* no Intensive 30 timetable (e.g. New York) */
+  const keep = sel.value;
+  const disp = document.getElementById("schedule-display");
+  const keepDisp = disp ? disp.style.display : "";
+  try {
+    sel.value = "Intensive 30";
+    showSchedule();
+    drawSchedulePage(doc, margin, pageW);
+  } finally {
+    sel.value = keep;
+    showSchedule();
+    if (disp) disp.style.display = keepDisp;
+  }
+}
+
+function drawSchedulePage(doc, margin, pageW) {
+  const box   = document.getElementById("schedule-content");
+  const disp  = document.getElementById("schedule-display");
+  const table = box ? box.querySelector("table") : null;
+  if (!table || !disp || disp.style.display === "none") return;
+  const ascii = function(t) { return String(t || "").replace(/\u2713/g, "").replace(/[\u2013\u2014]/g, "-").replace(/[^\x20-\x7E\n]/g, "").replace(/[ \t]+/g, " ").trim(); };
+  const rgb = function(el, prop) {
+    const m = (getComputedStyle(el)[prop] || "").match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const v = m[1].split(",").map(function(x) { return parseFloat(x); });
+    if (v.length === 4 && v[3] === 0) return null;
+    return [v[0], v[1], v[2]];
+  };
+  doc.addPage();
+  const colW = pageW - margin * 2;
+  let y = 20;
+  doc.setFillColor(0,119,204); doc.rect(0, 0, pageW, 14, "F");
+  doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(13);
+  doc.text("SAMPLE WEEKLY SCHEDULE", margin, 9.5);
+  y = 24;
+  const titleEl = box.firstElementChild && box.firstElementChild.tagName !== "TABLE" ? box.firstElementChild : null;
+  if (titleEl) {
+    ascii(titleEl.innerText).split("\n").filter(Boolean).forEach(function(line, i) {
+      doc.setFont("helvetica", i === 0 ? "bold" : "normal"); doc.setFontSize(i === 0 ? 11 : 9);
+      doc.setTextColor(i === 0 ? 0 : 110, i === 0 ? 119 : 110, i === 0 ? 204 : 110);
+      doc.text(line, margin, y); y += i === 0 ? 6 : 5;
+    });
+    y += 2;
+  }
+  const nCols = Math.max.apply(null, Array.prototype.map.call(table.rows, function(r) {
+    return Array.prototype.reduce.call(r.cells, function(a, c) { return a + (c.colSpan || 1); }, 0); }));
+  const timeW = 24, dayW = (colW - timeW) / Math.max(1, nCols - 1);
+  const colX  = function(i) { return margin + (i === 0 ? 0 : timeW + (i - 1) * dayW); };
+  const spanW = function(i, span) { let w = 0; for (let k = i; k < i + span; k++) w += (k === 0 ? timeW : dayW); return w; };
+  Array.prototype.forEach.call(table.rows, function(row, ri) {
+    const isHead = ri === 0;
+    doc.setFontSize(isHead ? 8 : 7.5);
+    let col = 0, maxLines = 1;
+    const cells = Array.prototype.map.call(row.cells, function(cell) {
+      const span = cell.colSpan || 1, w = spanW(col, span);
+      const lines = [];
+      ascii(cell.innerText).split("\n").map(function(t) { return t.trim(); }).filter(Boolean).forEach(function(part) {
+        doc.splitTextToSize(part, w - 2.5).forEach(function(l) { lines.push(l); });
+      });
+      if (!lines.length) lines.push("");
+      maxLines = Math.max(maxLines, lines.length);
+      const out = { x:colX(col), w:w, lines:lines, cell:cell };
+      col += span;
+      return out;
+    });
+    const h = Math.max(7, maxLines * 3.3 + 3);
+    if (y + h > 280) { doc.addPage(); y = 20; }
+    cells.forEach(function(c) {
+      const bg = rgb(c.cell, "backgroundColor") || rgb(row, "backgroundColor") || (isHead ? [44,26,112] : [255,255,255]);
+      const fg = rgb(c.cell, "color") || (isHead ? [255,255,255] : [51,51,51]);
+      doc.setFillColor(bg[0], bg[1], bg[2]); doc.setDrawColor(210,210,210); doc.setLineWidth(0.2);
+      doc.rect(c.x, y, c.w, h, "FD");
+      doc.setTextColor(fg[0], fg[1], fg[2]);
+      doc.setFont("helvetica", (isHead || c.cell.cellIndex > 0 || c.lines.join("").length < 12) ? "bold" : "normal");
+      const top = y + (h - c.lines.length * 3.3) / 2 + 2.6;
+      c.lines.forEach(function(line, li) { doc.text(line, c.x + c.w / 2, top + li * 3.3, { align:"center" }); });
+    });
+    y += h;
+  });
+  y += 5;
+  const notes = Array.prototype.filter.call(box.children, function(e) { return e !== table && e !== titleEl; });
+  doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.setTextColor(120,120,120);
+  notes.forEach(function(n) {
+    ascii(n.innerText).split("\n").filter(Boolean).forEach(function(line) {
+      doc.splitTextToSize(line, colW).forEach(function(l) { if (y > 284) { doc.addPage(); y = 20; } doc.text(l, margin, y); y += 3.8; });
+    });
+  });
+  doc.setFontSize(7.5); doc.setTextColor(140,140,140);
+  doc.text("Sample timetable for reference; class times and electives may change.", margin, Math.min(y + 3, 284));
+}
+
 function downloadPDF() {
   const btn = document.getElementById("dl-btn");
   btn.textContent = "Generating...";
@@ -2049,13 +2731,18 @@ function downloadPDF() {
         y += 6;
       });
 
-      y += 4; hline(y); y += 7;
+      const g = lastGroup || buildQuoteGroup(d);
+      function drawStudent(st) {
+      const dd = st.d;
+      y += 4; checkPage(24); hline(y); y += 7;
       doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.setTextColor(50,50,50);
-      doc.text("FEE BREAKDOWN", margin, y); y += 6;
+      doc.text(g.count > 1 ? "FEE BREAKDOWN - " + studentHeading(st).toUpperCase() : "FEE BREAKDOWN", margin, y); y += 6;
+      const sch = studentSchedule(st, g);
+      if (sch) { doc.setFont("helvetica","normal"); doc.setFontSize(8.5); doc.setTextColor(90,90,90); doc.text(sch, margin, y - 1); y += 4; }
       hline(y); y += 5;
 
       doc.setFontSize(9);
-      buildFeeRows(d).forEach(function(item, idx) {
+      buildFeeRows(dd).forEach(function(item, idx) {
         const hasNote   = !!item.note;
         const rowHeight = hasNote ? 9.5 : 6.5;
         checkPage(rowHeight + 2);
@@ -2065,7 +2752,7 @@ function downloadPDF() {
         doc.text(item.label, margin+2, y);
         doc.setFont("helvetica","bold");
         if (item.negative) doc.setTextColor(192,57,43);
-        doc.text((item.negative ? "-" : "") + money(item.value, d.country), pageW-margin, y, {align:"right"});
+        doc.text((item.negative ? "-" : "") + money(item.value, dd.country), pageW-margin, y, {align:"right"});
         doc.setTextColor(50,50,50);
 
         if (hasNote) {
@@ -2080,9 +2767,59 @@ function downloadPDF() {
       y += 2; hline(y, [0,119,204]); y += 5;
       doc.setFillColor(0,119,204); doc.rect(margin, y-4, colW, 10, "F");
       doc.setTextColor(255,255,255); doc.setFont("helvetica","bold"); doc.setFontSize(12);
-      doc.text("TOTAL", margin+3, y+3);
-      doc.text(money(d.total, d.country), pageW-margin-3, y+3, {align:"right"});
+      doc.text(totalLabelFor(g, st.n), margin+3, y+3);
+      doc.text(money(dd.total, dd.country), pageW-margin-3, y+3, {align:"right"});
       y += 14;
+      if (showNetAgent) {
+        checkPage(12);
+        doc.setFillColor(243,240,255); doc.rect(margin, y-5, colW, 8, "F");
+        doc.setTextColor(83,74,183); doc.setFont("helvetica","bold"); doc.setFontSize(10.5);
+        doc.text(netAgentLabel(), margin+3, y);
+        doc.text(money(netAgentOf(dd), dd.country), pageW-margin-3, y, {align:"right"});
+        y += 6;
+        doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.setTextColor(140,140,140);
+        doc.text(netAgentNote(), margin+3, y); y += 7;
+      }
+      }
+      g.students.forEach(drawStudent);
+      const gRows = groupSummaryRows(g, d.country);
+      if (gRows.length) {
+        doc.setTextColor(50,50,50); doc.setFontSize(9);
+        gRows.forEach(function(r, i) {
+          const last = /^GROUP/.test(r[0]);
+          checkPage(8);
+          if (last) { doc.setFillColor(/^GROUP NET/.test(r[0]) ? 243 : 238, /^GROUP NET/.test(r[0]) ? 240 : 247, 255); doc.rect(margin, y-4, colW, 7, "F"); }
+          doc.setFont("helvetica", last ? "bold" : "normal");
+          doc.text(r[0], margin+3, y);
+          doc.text(r[1], pageW-margin-3, y, {align:"right"});
+          y += last ? 9 : 6;
+        });
+      }
+      doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(120,120,120);
+      quoteNotes(d, g).forEach(function(n) {
+        doc.splitTextToSize("* " + n, colW).forEach(function(line) { checkPage(5); doc.text(line, margin, y); y += 4.5; });
+      });
+      const aRows = agentSummaryRows();
+      if (aRows.length) {
+        y += 4; checkPage(20); hline(y, [83,74,183]); y += 6;
+        doc.setFontSize(10); doc.setFont("helvetica","bold"); doc.setTextColor(83,74,183);
+        doc.text("AGENT SUMMARY", margin, y); y += 6;
+        aRows.forEach(function(r, i) {
+          checkPage(8);
+          if (r.strong) { doc.setFillColor(243,240,255); doc.rect(margin, y-4, colW, 7, "F"); }
+          else if (i % 2 === 0) { doc.setFillColor(248,248,248); doc.rect(margin, y-4, colW, 7, "F"); }
+          doc.setFontSize(9); doc.setFont("helvetica", r.strong ? "bold" : "normal");
+          doc.setTextColor(r.strong ? 83 : 50, r.strong ? 74 : 50, r.strong ? 183 : 50);
+          doc.text(r.label, margin+2, y);
+          doc.setFont("helvetica","bold");
+          if (r.negative) doc.setTextColor(192,57,43);
+          doc.text(r.value, pageW-margin-2, y, {align:"right"});
+          y += 7;
+        });
+        doc.setFont("helvetica","normal"); doc.setFontSize(7.5); doc.setTextColor(140,140,140);
+        doc.splitTextToSize(agentSummaryNote(), colW).forEach(function(line) { checkPage(5); doc.text(line, margin, y); y += 4; });
+      }
+      y += 3;
 
     } else if (lastMode === 'comparison' && lastCompResults.length) {
       doc.setFillColor(80,50,180); doc.rect(0, 0, pageW, 14, "F");
@@ -2168,11 +2905,32 @@ function downloadPDF() {
         doc.text("Commission applies to tuition after discount. Net to OIEG = total minus commission.", margin, y);
         y += 6;
       }
+      if (lastCompASP) {
+        checkPage(16);
+        doc.setFillColor(243,240,255); doc.rect(margin, y-3, colW, 8, "F");
+        doc.setTextColor(83,74,183); doc.setFont("helvetica","bold"); doc.setFontSize(9);
+        doc.text("ASP (per week)", margin+2, y);
+        lastCompASP.values.forEach(function(v, i) {
+          doc.text(money(v.asp, v.country) + "/wk", margin+labelW+(i+0.5)*dataW, y, {align:"center"});
+        });
+        y += 9;
+        doc.setFontSize(7); doc.setTextColor(140,140,140); doc.setFont("helvetica","normal");
+        doc.text("ASP = (tuition - " + lastCompASP.rate + "% commission + enrolment fee " + money(lastCompASP.enrol, lastCompASP.values[0].country) + ") / " + lastCompASP.weeks + " weeks.", margin, y);
+        y += 6;
+      }
     }
 
-    doc.setFontSize(7.5); doc.setTextColor(160,160,160); doc.setFont("helvetica","normal");
-    doc.text("Generated by Oxford International North America Calculator", margin, 290);
-    doc.text("CONFIDENTIAL", pageW-margin, 290, {align:"right"});
+    /* Page 2: sample weekly schedule for the quoted program (single quotes only) */
+    if (lastMode === 'single' && lastCalcData) drawSchedulePage(doc, margin, pageW);
+    else if (lastMode === 'comparison' && lastCompResults.length) drawComparisonSchedule(doc, margin, pageW);
+
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let pg = 1; pg <= pageCount; pg++) {
+      doc.setPage(pg);
+      doc.setFontSize(7.5); doc.setTextColor(160,160,160); doc.setFont("helvetica","normal");
+      doc.text("Generated by Oxford International North America Calculator", margin, 290);
+      if (pageCount > 1) doc.text("Page " + pg + " of " + pageCount, pageW-margin, 290, {align:"right"});
+    }
 
     const isComparisonPDF = lastMode === 'comparison' && lastCompResults.length;
     const prog  = document.getElementById("program-type").value;
@@ -2193,10 +2951,13 @@ function downloadPDF() {
    EMAIL / COPY / CLEAR
    ========================================================================= */
 function emailQuote() {
-  const email = document.getElementById("email-address").value;
+  const email = document.getElementById("email-address").value || (document.getElementById("student-email") || {}).value || "";
   if (!email) { alert("Enter an email address to send the quote."); return; }
-  const content = lastMode === "comparison" ? buildComparisonText() : buildSingleQuoteText();
-  window.location.href = "mailto:" + email + "?subject=Oxford International Quote&body=" + encodeURIComponent(content);
+  const campus  = document.getElementById("campus").value;
+  const subject = "Your Personalized English Program Quotation" + (campus ? " - Oxford International " + campus : "");
+  const content = "Dear " + studentGreetingName() + ",\n\nPlease find your quotation below.\n\n" +
+                  (lastMode === "comparison" ? buildComparisonText() : buildSingleQuoteText());
+  window.location.href = "mailto:" + encodeURIComponent(email) + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(content);
 }
 
 function centerText(text, width) {
@@ -2220,6 +2981,8 @@ function buildSingleQuoteText() {
     lines.push((r[0] + "                 ").slice(0, 17) + ": " + r[1]);
   });
   lines.push(rule);
+  const g = (lastMode === "single" && lastGroup) ? lastGroup : buildQuoteGroup(d);
+  if (g.count > 1) { lines.push(studentHeading(g.students[0]).toUpperCase()); if (studentSchedule(g.students[0], g)) lines.push(studentSchedule(g.students[0], g)); lines.push(rule); }
 
   buildFeeRows(d).forEach(function(r) {
     lines.push(copyRow(r.label, (r.negative ? "-" : "") + money(r.value, d.country), W));
@@ -2227,8 +2990,38 @@ function buildSingleQuoteText() {
   });
 
   lines.push(rule);
-  lines.push(copyRow("TOTAL", money(d.total, d.country), W));
+  lines.push(copyRow(totalLabelFor(g), money(d.total, d.country), W));
+  if (showNetAgent) lines.push(copyRow(netAgentLabel(), money(netAgentOf(d), d.country), W));
+  extraStudents(g).forEach(function(st) {
+    lines.push(bar);
+    lines.push(studentHeading(st).toUpperCase());
+    if (studentSchedule(st, g)) lines.push(studentSchedule(st, g));
+    lines.push(rule);
+    buildFeeRows(st.d).forEach(function(r) {
+      lines.push(copyRow(r.label, (r.negative ? "-" : "") + money(r.value, st.d.country), W));
+      if (r.note) lines.push("   " + r.note);
+    });
+    lines.push(rule);
+    lines.push(copyRow(totalLabelFor(g, st.n), money(st.total, st.d.country), W));
+    if (showNetAgent) lines.push(copyRow(netAgentLabel(), money(netAgentOf(st.d), st.d.country), W));
+  });
+  const gRows = groupSummaryRows(g, d.country);
+  if (gRows.length) {
+    lines.push(rule);
+    gRows.forEach(function(r) { lines.push(copyRow(r[0], r[1], W)); });
+  }
   lines.push(bar);
+  quoteNotes(d, g).forEach(function(n) { lines.push("* " + n); });
+  const aRows = agentSummaryRows();
+  if (aRows.length) {
+    lines.push("");
+    lines.push(bar);
+    lines.push(centerText("AGENT SUMMARY", W));
+    lines.push(rule);
+    aRows.forEach(function(r) { lines.push(copyRow(r.label, r.value, W)); });
+    lines.push(rule);
+    lines.push(agentSummaryNote());
+  }
   return lines.join("\n");
 }
 
@@ -2274,6 +3067,10 @@ function buildComparisonText() {
     lines.push(tRow("Net to OIEG",
       lastCompNet.values.map(function(v){ return money(v.net, v.country); })));
   }
+  if (lastCompASP) {
+    lines.push(rule);
+    lines.push(tRow("ASP (per week)", lastCompASP.values.map(function(v){ return money(v.asp, v.country); })));
+  }
   lines.push(bar);
   return lines.join("\n");
 }
@@ -2296,7 +3093,13 @@ function buildSingleQuoteHTML() {
   }
   quoteHeaderRows(d).forEach(function(r) { detail(r[0], r[1]); });
 
-  rows += '<tr><td colspan="2" ' + sectionHd + '>FEE BREAKDOWN</td></tr>';
+  const g = (lastMode === "single" && lastGroup) ? lastGroup : buildQuoteGroup(d);
+  rows += '<tr><td colspan="2" ' + sectionHd + '>FEE BREAKDOWN' + (g.count > 1 ? ' - ' + studentHeading(g.students[0]) : '') + '</td></tr>';
+  const schRow = function(st) {
+    const sch = studentSchedule(st, g);
+    return sch ? '<tr><td colspan="2" style="padding:4px 14px 8px;color:#555555;font-size:11px;">' + sch + '</td></tr>' : '';
+  };
+  rows += schRow(g.students[0]);
 
   let zebra = false;
   buildFeeRows(d).forEach(function(r) {
@@ -2309,7 +3112,45 @@ function buildSingleQuoteHTML() {
     zebra = !zebra;
   });
 
-  rows += '<tr><td ' + totalLbl + '>TOTAL</td><td ' + totalVal + '>' + money(d.total, d.country) + '</td></tr>';
+  const netLbl = 'style="padding:9px 14px;font-weight:bold;font-size:13px;color:#534AB7;background-color:#f3f0ff;"';
+  const netVal = 'style="padding:9px 14px;font-weight:bold;font-size:14px;color:#534AB7;background-color:#f3f0ff;text-align:right;"';
+  const netRow = function(dd) {
+    return showNetAgent ? '<tr><td ' + netLbl + '>' + netAgentLabel() + '</td><td ' + netVal + '>' + money(netAgentOf(dd), dd.country) + '</td></tr>' : '';
+  };
+  rows += '<tr><td ' + totalLbl + '>' + totalLabelFor(g) + '</td><td ' + totalVal + '>' + money(d.total, d.country) + '</td></tr>' + netRow(d);
+  extraStudents(g).forEach(function(st) {
+    rows += '<tr><td colspan="2" style="padding:8px 14px;background-color:#f3f0ff;font-weight:bold;font-size:12px;color:#534AB7;border-top:2px solid #534AB7;">' + studentHeading(st) + '</td></tr>' + schRow(st);
+    let zb = false;
+    buildFeeRows(st.d).forEach(function(r) {
+      const bg = zb ? "background-color:#fafafa;" : "";
+      const color = r.negative ? "color:#c0392b;" : "";
+      rows += '<tr><td style="padding:8px 14px;color:#333333;' + bg + '">' + r.label + '</td>' +
+              '<td style="padding:8px 14px;text-align:right;font-weight:bold;' + bg + color + '">' +
+              (r.negative ? "-" : "") + money(r.value, st.d.country) + '</td></tr>';
+      if (r.note) rows += '<tr><td colspan="2" ' + noteRow + '>' + r.note + '</td></tr>';
+      zb = !zb;
+    });
+    rows += '<tr><td ' + totalLbl + '>' + totalLabelFor(g, st.n) + '</td><td ' + totalVal + '>' + money(st.total, st.d.country) + '</td></tr>' + netRow(st.d);
+  });
+  groupSummaryRows(g, d.country).forEach(function(r, i, arr) {
+    const last = /^GROUP TOTAL/.test(r[0]);
+    if (/^GROUP NET/.test(r[0])) { rows += '<tr><td ' + netLbl + '>' + r[0] + '</td><td ' + netVal + '>' + r[1] + '</td></tr>'; return; }
+    rows += last
+      ? '<tr><td ' + totalLbl + '>' + r[0] + '</td><td ' + totalVal + '>' + r[1] + '</td></tr>'
+      : '<tr><td style="padding:6px 14px;color:#333333;">' + r[0] + '</td><td style="padding:6px 14px;text-align:right;font-weight:bold;">' + r[1] + '</td></tr>';
+  });
+  rows += '<tr><td colspan="2" style="padding:8px 14px;color:#777777;font-size:11px;">' +
+          quoteNotes(d, g).map(function(n) { return '* ' + n; }).join('<br>') + '</td></tr>';
+  const aRows = agentSummaryRows();
+  if (aRows.length) {
+    rows += '<tr><td colspan="2" style="padding:8px 14px;background-color:#f3f0ff;font-weight:bold;font-size:12px;color:#534AB7;border-top:2px solid #534AB7;">AGENT SUMMARY</td></tr>';
+    aRows.forEach(function(r) {
+      const st = r.strong ? "background-color:#f3f0ff;color:#534AB7;font-weight:bold;" : "color:#333333;";
+      rows += '<tr><td style="padding:6px 14px;' + st + '">' + r.label + '</td>' +
+              '<td style="padding:6px 14px;text-align:right;font-weight:bold;' + st + (r.negative ? "color:#c0392b;" : "") + '">' + r.value + '</td></tr>';
+    });
+    rows += '<tr><td colspan="2" style="padding:6px 14px;color:#999999;font-size:11px;">' + agentSummaryNote() + '</td></tr>';
+  }
   return '<table ' + wrap + '><tbody>' + rows + '</tbody></table>';
 }
 
@@ -2359,6 +3200,13 @@ function buildComparisonHTML() {
     lastCompNet.values.forEach(function(v){ netRows += '<td ' + netValCell + '>' + money(v.net, v.country) + '</td>'; });
     netRows += '</tr>';
   }
+  if (lastCompASP) {
+    const aspLbl = 'style="padding:9px 8px;text-align:left;font-weight:bold;background-color:#f3f0ff;color:#534AB7;"';
+    const aspVal = 'style="padding:9px 8px;text-align:center;font-weight:bold;background-color:#f3f0ff;color:#534AB7;"';
+    netRows += '<tr><td ' + aspLbl + '>ASP (per week)</td>';
+    lastCompASP.values.forEach(function(v){ netRows += '<td ' + aspVal + '>' + money(v.asp, v.country) + '/wk</td>'; });
+    netRows += '</tr>';
+  }
 
   const detailLine = 'style="padding:4px 8px;background-color:#f5f5f5;color:#555555;font-size:11px;"';
   let detailRows = "";
@@ -2404,6 +3252,17 @@ function clearForm() {
   const country = document.getElementById("country").value || "Canada";
   document.getElementById("duration").value          = DEFAULT_WEEKS;
   document.getElementById("discount").value          = 0;
+  document.getElementById("promo-auto").checked      = true;
+  document.getElementById("student-name").value      = "";
+  document.getElementById("student-email").value     = "";
+  document.getElementById("extra-prog-rows").innerHTML = "";
+  updateSecondProgram();
+  document.getElementById("student-count").value     = "1";
+  document.getElementById("group-mode").value        = "same";
+  renderGroupStudents();
+  lastGroup = null;
+  lastAgent = null; lastCompNet = null; lastCompASP = null;
+  showNetAgent = false; updateNetButton();
   document.getElementById("homestay-duration").value = 0;
   document.getElementById("homestay-type").value     = "No Accommodation";
   document.getElementById("transfer-type").value     = "No Transfer";
@@ -2427,6 +3286,12 @@ function clearForm() {
   document.getElementById("agent-section").style.display  = "none";
   document.getElementById("agent-result").style.display   = "none";
   document.getElementById("schedule-display").style.display = "none";
+  document.querySelectorAll(".elective-check").forEach(function(el) {
+    el.checked = (el.value === "A" || el.value === "B");
+  });
+  document.querySelectorAll('input[name="elective-option"]').forEach(function(el) {
+    el.checked = (el.value === "A");
+  });
   if (typeof electiveBlinkInterval !== 'undefined' && electiveBlinkInterval) {
     clearInterval(electiveBlinkInterval);
     electiveBlinkInterval = null;
@@ -2446,19 +3311,20 @@ function updateSchedule() {
    published A/B and C/D timetables. Days are Mon-Fri (0-4). This lets any
    combination of tracks be drawn, rather than only the two published pairs. */
 const ELECTIVE_SLOTS = {
-  A: { "12:45-13:30":[0,4], "13:30-14:15":[0,4], "14:20-15:05":[1,2] },
-  B: { "12:45-13:30":[1,3], "13:30-14:15":[1,3] },
-  C: { "12:45-13:30":[2],   "13:30-14:15":[2],   "14:20-15:05":[0,3,4], "15:10-15:55":[0] },
-  D: { "15:10-15:55":[1,3], "15:55-16:40":[1,3] }
+  A: { "12:45-13:30":[0,2,4], "13:30-14:15":[0,2,4] },                       /* 6 lessons */
+  B: { "12:45-13:30":[1,3],   "13:30-14:15":[1,3] },                         /* 4 lessons */
+  C: { "14:20-15:05":[0,2,4], "15:10-15:55":[0] },                           /* 4 lessons */
+  D: { "14:20-15:05":[1,3],   "15:10-15:55":[1,3], "15:55-16:40":[1,3] }     /* 6 lessons */
 };
+/* A+B = 30, C+D = 30, A alone = 26, D alone = 26, all four = 40 */
 
 /* Campus-wide afternoon activities that sit alongside the elective tracks on
    the master timetable. Not electives, so they are never counted as lessons.
    Each is toggled independently, so a quote can show one, both or neither. */
-const PM_SOCIAL = { "15:10-15:55":[2, 4] };              /* Wed and Fri */
-const PM_STUDY  = { "15:10-15:55":[4], "15:55-16:40":[2] }; /* Fri, then Wed */
-const PM_PATHWAYS = { "15:10-15:55":[2] };               /* Wed, alongside social */
-const PM_ACTIVITY_WEDNESDAY_EXTRA = "Pathways Class**";
+const PM_SOCIAL   = { "15:10-15:55":[2, 4], "15:55-16:40":[2, 4] };  /* Wed and Fri, 15:05-16:40 */
+const PM_STUDY    = { "15:10-15:55":[2],    "15:55-16:40":[2] };     /* Wed, 15:05-16:40 */
+const PM_PATHWAYS = { "15:10-15:55":[2],    "15:55-16:40":[2] };     /* Wed, runs alongside */
+const PM_ACTIVITY_WEDNESDAY_EXTRA = "Pathways**";
 
 function showSocialProgramme() {
   const el = document.getElementById("show-social");
@@ -2476,7 +3342,7 @@ function activityLabels(slot, day) {
     out.push("Afternoon Social Programme*");
   }
   if (showStudyClub() && (PM_STUDY[slot] || []).indexOf(day) !== -1) {
-    out.push("Study Club");
+    out.push("Study Club / IEC Workshops");
   }
   return out;
 }
@@ -2511,7 +3377,7 @@ function electiveClashes(tracks) {
   return clashes;
 }
 
-function buildIntensive30Schedule(tracks) {
+function buildIntensive30Schedule(tracks, title) {
   const DAYS = ["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY"];
   const cell = function(style, text) {
     return '<td style="padding:8px; border:1px solid #ddd; text-align:center; ' + style + '">' + text + '</td>';
@@ -2527,7 +3393,7 @@ function buildIntensive30Schedule(tracks) {
     return '<td style="padding:8px; border:1px solid #ddd; font-weight:bold; background:#f9f9f9; font-size:10px;">' + t + '</td>';
   };
 
-  let html = '<div style="margin-bottom:15px;"><strong style="font-size:14px; color:#0077cc;">Intensive 30 - Weekly Schedule</strong>' +
+  let html = '<div style="margin-bottom:15px;"><strong style="font-size:14px; color:#0077cc;">' + (title || "Intensive 30") + ' - Weekly Schedule</strong>' +
              (tracks.length ? ' <span style="font-size:12px; color:#666;">(Elective ' + tracks.join(" + ") + ')</span>' : '') +
              '</div><table style="width:100%; border-collapse:collapse; font-size:11px;">';
 
@@ -2582,10 +3448,10 @@ function buildIntensive30Schedule(tracks) {
       const acts = here.length === 0 ? activityLabels(slot, d) : [];
       if (acts.length) {
         const isSocial = acts.some(function(a){ return a.indexOf("Social") !== -1; });
-        const pathways = showSocialProgramme() && (PM_PATHWAYS[slot] || []).indexOf(d) !== -1;
+        const pathways = (PM_PATHWAYS[slot] || []).indexOf(d) !== -1;
         html += cell(isSocial ? "background:#ff6b6b; color:#ffffff; font-weight:bold; font-size:10px;"
                               : "background:#fff9c4; color:#5a4a00; font-weight:bold; font-size:10px;",
-                     acts.join(" / ") + (pathways ? "<br>" + PM_ACTIVITY_WEDNESDAY_EXTRA : ""));
+                     acts.join("<br>") + (pathways ? "<br>" + PM_ACTIVITY_WEDNESDAY_EXTRA : ""));
       } else if (here.length === 0) {
         html += cell("background:#f0f0f0; color:#555;", "\u2713 Break");
       } else if (here.length === 1) {
@@ -2614,7 +3480,7 @@ function buildIntensive30Schedule(tracks) {
     html += '<div style="margin-top:6px; font-size:10px; color:#777;">';
     if (hasSocial) html += '* Afternoon Social Programme varies by campus.<br>' +
                            '** Pathways Class runs for students on a pathway programme.<br>';
-    if (hasStudy)  html += 'Study Club is optional supervised study.';
+    if (hasStudy)  html += 'Study Club / IEC Workshops is optional supervised study.';
     html += '</div>';
   }
   return html;
@@ -2639,7 +3505,7 @@ function showSchedule() {
       checks.style.display = "none";
       warning.style.display = "none";
       const toggles = document.getElementById("activity-toggles");
-      if (toggles) toggles.style.display = "none";
+      if (toggles) toggles.style.display = "block";
     } else {
       label.textContent = "Elective tracks - tick any combination (A and B by default)";
       radios.style.display = "none";
@@ -3201,6 +4067,14 @@ function showSchedule() {
 
   /* Intensive 30 is drawn from the elective slot map so any mix of A-D works,
      rather than being limited to the two published pairings. */
+  if (prog === "Semi Intensive 26" || prog === "Super Intensive 40") {
+    const pick = document.querySelector('input[name="elective-option"]:checked');
+    const tracks = prog === "Super Intensive 40" ? ["A","B","C","D"] : [pick ? pick.value : "A"];
+    content.innerHTML = buildIntensive30Schedule(tracks, prog);
+    warning.style.display = "none";
+    display.style.display = "block";
+    return;
+  }
   if (prog === "Intensive 30") {
     const tracks = selectedElectives();
     if (!tracks.length) {
@@ -3503,6 +4377,21 @@ const campusExtras = {
   }
 };
 
+/* English course brochure linked from the template email (all campuses) */
+const ENGLISH_BROCHURE = {
+  label:"OI Global Adult English Brochure 2027",
+  url:"https://marketing-portal.oxfordinternational.com/?sdm_process_download=1&download_id=7754"
+};
+function brochureHTML() {
+  return '<h3 style="margin:15px 0 10px 0; color:#333;">Our Brochure</h3>' +
+         '<p style="margin:6px 0;">Download the <a href="' + ENGLISH_BROCHURE.url.replace(/&/g, "&amp;") +
+         '" target="_blank"><strong>' + ENGLISH_BROCHURE.label + '</strong></a> for full course, campus and accommodation details.</p>';
+}
+function brochureText() {
+  return "OUR BROCHURE\n\nDownload the " + ENGLISH_BROCHURE.label + " for full course, campus and accommodation details:\n" +
+         ENGLISH_BROCHURE.url + "\n\n";
+}
+
 function campusExtrasHTML(campus) {
   const x = campusExtras[campus];
   if (!x) return "";
@@ -3551,6 +4440,30 @@ function campusExtrasText(campus) {
   return out;
 }
 
+/* Saved sales rep details, filled in by the "Your details" button. */
+const MY_DETAILS = {
+  name:  "Saleem Nashef",
+  title: "Divisional Sales Manager",
+  email: "salnashef@oxfordinternational.com"
+};
+function fillMyDetails() {
+  document.getElementById("rep-name").value  = MY_DETAILS.name;
+  document.getElementById("rep-title").value = MY_DETAILS.title;
+  document.getElementById("rep-email").value = MY_DETAILS.email;
+}
+function clearMyDetails() {
+  ["rep-name","rep-title","rep-email"].forEach(function(id){ document.getElementById(id).value = ""; });
+}
+
+/* Greeting name for the template email: the typed name, or "Student" */
+function studentGreetingName() {
+  const n = ((document.getElementById("student-name") || {}).value || "").trim();
+  return n || "Student";
+}
+function escapeHTML(t) {
+  return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 function getRepDetails() {
   var n = (document.getElementById("rep-name") || {}).value || "";
   var t = (document.getElementById("rep-title") || {}).value || "";
@@ -3560,6 +4473,64 @@ function getRepDetails() {
     title: t.trim() || "Oxford International English Schools",
     email: e.trim() || "LanguageAdmissions@oxfordinternational.com"
   };
+}
+
+/* How to Enroll steps for the template email. Canadian programs of
+   STUDY_PERMIT_WEEKS or more need a study permit, so they get the longer
+   admission list (proof of funds, SOP, PAL, deposit). Each step is
+   [html, text] so the email and plain-text versions stay identical. */
+const STUDY_PERMIT_WEEKS = 28;
+const STUDY_PERMIT_LIVING_EXPENSES = "$23,448 CAD";
+const STUDY_PERMIT_DEPOSIT = "$1,000";
+function enrolSteps(campus, country, weeks, flywire, hasPayInfo) {
+  const payTail = hasPayInfo ? " or the payment information below" : "";
+  const appForm  = ['Fill out the <a href="https://forms.iqschools.net/oieg/Application" target="_blank">Application form</a> and read our <a href="https://www.oxfordinternationalenglish.com/useful-information/school-policies/" target="_blank">School Policies</a>',
+                    "Fill out the Application form (https://forms.iqschools.net/oieg/Application) and read our School Policies (https://www.oxfordinternationalenglish.com/useful-information/school-policies/)"];
+  const fullPay  = ['Complete your full payment via <a href="' + flywire + '" target="_blank">Flywire</a>' + payTail,
+                    "Complete your full payment via Flywire (" + flywire + ")" + payTail];
+  const visa     = ["If applicable, share your visa photocopy with our admissions team",
+                    "If applicable, share your visa photocopy with our admissions team"];
+  const arrival  = ["Once you've paid in full and provided your flight information, we will issue your homestay and airport confirmation",
+                    "Once you've paid in full and provided your flight information, we will issue your homestay and airport confirmation"];
+  const welcome  = ["Your welcome letter will be sent the Wednesday before your starting date",
+                    "Your welcome letter will be sent the Wednesday before your starting date"];
+
+  if (country === "Canada" && weeks >= STUDY_PERMIT_WEEKS) {
+    const fundsUrl = "https://www.canada.ca/en/immigration-refugees-citizenship/services/study-canada/study-permit/get-documents/financial-support.html#expenses";
+    const steps = [
+      appForm,
+      ["<strong>Proof of funds</strong> with an amount that covers the tuition fee + " + STUDY_PERMIT_LIVING_EXPENSES + " living expenses/year + travel costs to and from Canada. Bank statements for the last 4 months from the same bank account, showing that the student has kept the balance for the last 4 months. (Refer to this link for further info: <a href=\"" + fundsUrl + "\" target=\"_blank\">Study permit: Get the right documents - Proof of financial support - Canada.ca</a>)",
+       "Proof of funds with an amount that covers the tuition fee + " + STUDY_PERMIT_LIVING_EXPENSES + " living expenses/year + travel costs to and from Canada. Bank statements for the last 4 months from the same bank account, showing that the student has kept the balance for the last 4 months. (Further info: " + fundsUrl + ")"],
+      ["<strong>SOP</strong> - Statement of purpose letter", "SOP - Statement of purpose letter"]
+    ];
+    if (campus === "Halifax") steps.push(["FINAL PAL Student Authorization and Consent Language", "FINAL PAL Student Authorization and Consent Language"]);
+    steps.push(
+      ["Once approved, we will notify you and you will need to pay a <strong>" + STUDY_PERMIT_DEPOSIT + " deposit</strong>",
+       "Once approved, we will notify you and you will need to pay a " + STUDY_PERMIT_DEPOSIT + " deposit"],
+      ["We will issue your invoice, Letter of Acceptance (LOA) and Provisional Attestation Letter (PAL)",
+       "We will issue your invoice, Letter of Acceptance (LOA) and Provisional Attestation Letter (PAL)"],
+      fullPay, visa, arrival, welcome
+    );
+    return steps;
+  }
+  return [
+    appForm,
+    ['Pay the <strong>non-refundable enrolment fee of ' + money(registrationFees[country], country) + '</strong> via <a href="' + flywire + '" target="_blank">Flywire</a>' + payTail,
+     "Pay the non-refundable enrolment fee of " + money(registrationFees[country], country) + " via Flywire (" + flywire + ")" + payTail],
+    ["We will issue your invoice and Letter of Acceptance (LOA)", "We will issue your invoice and Letter of Acceptance (LOA)"],
+    fullPay, visa, arrival, welcome
+  ];
+}
+function enrolStepsHTML(campus, country, weeks, flywire, hasPayInfo) {
+  const steps = enrolSteps(campus, country, weeks, flywire, hasPayInfo);
+  return '<h3 style="margin:15px 0 10px 0; color:#333;">How to Enroll - ' + steps.length + ' Easy Steps</h3>' +
+         '<ol style="margin:10px 0; padding-left:20px;">' +
+         steps.map(function(st){ return '<li style="margin-bottom:4px;">' + st[0] + '</li>'; }).join("") + '</ol>';
+}
+function enrolStepsText(campus, country, weeks, flywire, hasPayInfo) {
+  const steps = enrolSteps(campus, country, weeks, flywire, hasPayInfo);
+  return "HOW TO ENROLL - " + steps.length + " EASY STEPS\n\n" +
+         steps.map(function(st, i){ return (i + 1) + ". " + st[1]; }).join("\n\n");
 }
 
 function showTemplateEmail() {
@@ -3604,7 +4575,7 @@ function showTemplateEmail() {
   const popularProgramme = popularProgrammeName(country);
   const duration = document.getElementById("duration").value;
   const freeWeeks = document.getElementById("free-weeks").value;
-  const totalWeeks = parseInt(duration) + parseInt(freeWeeks);
+  const totalWeeks = parseInt(duration) + parseInt(freeWeeks) + sumExtra(lastCalcData, "weeks");
   
   const modal = document.getElementById("info-modal");
   const content = document.getElementById("modal-content");
@@ -3629,6 +4600,9 @@ function showTemplateEmail() {
       quotationSection += `<div style="margin-bottom:3px;"><span style="color:#777;">${row[0]}:</span> <strong>${row[1]}</strong></div>`;
     });
     quotationSection += `<hr style="border:none; border-top:1px solid #ddd; margin:10px 0;">`;
+    const g = lastGroup || buildQuoteGroup(d);
+    const emSch = function(st) { const x = studentSchedule(st, g); return x ? `<div style="color:#555; font-size:11px; margin:-3px 0 6px;">${x}</div>` : ""; };
+    if (g.count > 1) quotationSection += `<div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(g.students[0])}</div>` + emSch(g.students[0]);
 
     /* Every fee line, straight from the same builder the on-screen quote uses. */
     buildFeeRows(d).forEach(function(item) {
@@ -3640,7 +4614,34 @@ function showTemplateEmail() {
     });
 
     quotationSection += `<hr style="border:none; border-top:2px solid #0077cc; margin:10px 0;">`;
-    quotationSection += `<strong style="font-size:13px; color:#0077cc;">TOTAL: ${money(d.total, d.country)}</strong>`;
+    const emNet = function(dd) {
+      return showNetAgent ? `<div style="margin-top:4px;"><strong style="font-size:13px; color:#534AB7;">${netAgentLabel()}: ${money(netAgentOf(dd), dd.country)}</strong></div>` : "";
+    };
+    quotationSection += `<strong style="font-size:13px; color:#0077cc;">${totalLabelFor(g)}: ${money(d.total, d.country)}</strong>` + emNet(d);
+    extraStudents(g).forEach(function(st) {
+      quotationSection += `<hr style="border:none; border-top:1px solid #ddd; margin:12px 0 8px;"><div style="font-weight:bold; color:#534AB7; font-size:12px; margin-bottom:6px;">${studentHeading(st)}</div>` + emSch(st);
+      buildFeeRows(st.d).forEach(function(item) {
+        const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, st.d.country);
+        const colour = item.negative && item.value > 0 ? "#c0392b" : "#333";
+        quotationSection += `<div style="margin-bottom:2px;"><strong>${item.label}:</strong> <span style="color:${colour};">${amount}</span>`;
+        if (item.note) quotationSection += ` <span style="color:#999; font-size:10px;">(${item.note})</span>`;
+        quotationSection += `</div>`;
+      });
+      quotationSection += `<hr style="border:none; border-top:2px solid #0077cc; margin:10px 0;"><strong style="font-size:13px; color:#0077cc;">${totalLabelFor(g, st.n)}: ${money(st.total, st.d.country)}</strong>` + emNet(st.d);
+    });
+    const gRows = groupSummaryRows(g, d.country);
+    if (gRows.length) {
+      quotationSection += `<div style="margin-top:8px; padding:6px 8px; background:#eef7ff; border-radius:3px;">`;
+      gRows.forEach(function(r, i) {
+        quotationSection += /^GROUP NET/.test(r[0])
+          ? `<div style="margin-top:3px;"><strong style="font-size:13px; color:#534AB7;">${r[0]}: ${r[1]}</strong></div>`
+          : /^GROUP TOTAL/.test(r[0])
+          ? `<div style="margin-top:3px;"><strong style="font-size:13px; color:#0077cc;">${r[0]}: ${r[1]}</strong></div>`
+          : `<div>${r[0]}: <strong>${r[1]}</strong></div>`;
+      });
+      quotationSection += `</div>`;
+    }
+    quotationSection += `<div style="margin-top:8px; color:#777; font-size:10px;">${quoteNotes(d, g).map(function(n){ return "* " + n; }).join("<br>")}</div>`;
     quotationSection += `</div>`;
     
   } else if (lastMode === 'comparison' && lastCompResults.length) {
@@ -3691,9 +4692,9 @@ function showTemplateEmail() {
     <h2 style="color:#0077cc; margin-top:0;">Template Email - ${campus}, ${country}</h2>
     
     <div id="email-body" style="background:#f0f8ff; padding:15px; border-radius:5px; margin:20px 0; max-height:800px; overflow-y:auto; font-size:12px; line-height:1.6;">
-      <p style="font-weight:normal;">Subject: Your Personalized English Program Quotation</p>
+      <p style="font-weight:normal;">Subject: Your Personalized English Program Quotation - Oxford International ${campus}</p>
       
-      <p style="font-weight:normal;">Dear Student,</p>
+      <p style="font-weight:normal;">Dear ${escapeHTML(studentGreetingName())},</p>
       
       <p style="font-weight:normal;">Thank you for your interest in Oxford International English Schools ${campus}. We're excited to welcome you to our community of learners from around the world. With over 34 years of language education excellence, we've perfected our approach to help you achieve your English goals faster and more effectively.</p>
       
@@ -3766,18 +4767,11 @@ function showTemplateEmail() {
       
       ${scheduleSection}
       
+      ${brochureHTML()}
+
       ${campusMediaBlock}
 
-      <h3 style="margin:15px 0 10px 0; color:#333;">How to Enroll - 7 Easy Steps</h3>
-      <ol style="margin:10px 0; padding-left:20px;">
-        <li>Fill out the <a href="https://forms.iqschools.net/oieg/Application" target="_blank">Application form</a> and read our <a href="https://www.oxfordinternationalenglish.com/useful-information/school-policies/" target="_blank">School Policies</a></li>
-        <li>Pay the <strong>non-refundable enrolment fee of ${money(registrationFees[country], country)}</strong> via <a href="${info.flywire}" target="_blank">Flywire</a></li>
-        <li>We will issue your invoice and Letter of Acceptance (LOA)</li>
-        <li>Complete your full payment via <a href="${info.flywire}" target="_blank">Flywire</a></li>
-        <li>If applicable, share your visa photocopy with our admissions team</li>
-        <li>Once you've paid in full and provided your flight information, we will issue your homestay and airport confirmation</li>
-        <li>Your welcome letter will be sent the Wednesday before your starting date</li>
-      </ol>
+      ${enrolStepsHTML(campus, country, totalWeeks, info.flywire, !!campusPayBlock)}
       
       ${campusPayBlock}
 
@@ -3794,6 +4788,7 @@ function showTemplateEmail() {
   `;
   
   actions.innerHTML = `
+    <button class="btn btn-blue" onclick="copyTemplateEmailToClipboard('${campus}', '${country}', 'mail')" style="width:210px; margin-right:10px;">Send email to student</button>
     <button class="btn btn-green" onclick="copyTemplateEmailToClipboard('${campus}', '${country}')" style="width:230px; margin-right:10px;">Copy for Email (with images)</button>
     <button class="btn btn-orange" id="hubspot-copy-btn" onclick="copyForHubspot()" style="width:190px; margin-right:10px;">Copy for HubSpot</button>
     <button class="btn" onclick="copyTemplateEmailPlain('${campus}', '${country}')" style="width:170px; margin-right:10px;">Copy as plain text</button>
@@ -3801,6 +4796,29 @@ function showTemplateEmail() {
   `;
   
   modal.style.display = "block";
+}
+
+/* "Send email to student": opens a new email in Outlook (the computer's default
+   mail app) addressed to the student email, with the subject filled in and the
+   template text as the body. The subject line is left out of the body. The body
+   is also copied to the clipboard, in case the mail app shortens a long email. */
+function templateEmailSubject(campus) {
+  return "Your Personalized English Program Quotation - Oxford International " + campus;
+}
+function sendTemplateEmailToStudent(campus, text) {
+  const field = document.getElementById("student-email");
+  const email = ((field && field.value) || "").trim();
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) {
+    alert("Please enter the student's email address in the Student email box (under Student name).");
+    if (field) field.focus();
+    return;
+  }
+  const body = text.replace(/^Subject:[^\n]*\n+/, "");
+  try { navigator.clipboard.writeText(body); } catch (e) {}
+  const crlf = body.replace(/\r?\n/g, "\r\n");
+  window.location.href = "mailto:" + email +
+    "?subject=" + encodeURIComponent(templateEmailSubject(campus)) +
+    "&body=" + encodeURIComponent(crlf);
 }
 
 function copyTemplateEmailPlain(campus, country) {
@@ -3846,7 +4864,7 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
   const popularProgramme = popularProgrammeName(country);
   const duration = document.getElementById("duration").value;
   const freeWeeks = document.getElementById("free-weeks").value;
-  const totalWeeks = parseInt(duration) + parseInt(freeWeeks);
+  const totalWeeks = parseInt(duration) + parseInt(freeWeeks) + sumExtra(lastCalcData, "weeks");
   
   let freeWeeksText = "";
   if (freeWeeks > 0) {
@@ -3863,12 +4881,28 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
       quotationText += row[0] + ": " + row[1] + "\n";
     });
     quotationText += `${"-".repeat(50)}\n`;
+    const g = lastGroup || buildQuoteGroup(d);
+    const txSch = function(st) { const x = studentSchedule(st, g); return x ? x + "\n" : ""; };
+    if (g.count > 1) quotationText += `${studentHeading(g.students[0]).toUpperCase()}\n` + txSch(g.students[0]) + `${"-".repeat(50)}\n`;
     buildFeeRows(d).forEach(function(item) {
       const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, d.country);
       quotationText += item.label + ": " + amount + (item.note ? " (" + item.note + ")" : "") + "\n";
     });
     quotationText += `${"=".repeat(50)}\n`;
-    quotationText += `TOTAL: ${money(d.total, d.country)}\n`;
+    quotationText += `${totalLabelFor(g)}: ${money(d.total, d.country)}\n`;
+    if (showNetAgent) quotationText += `${netAgentLabel()}: ${money(netAgentOf(d), d.country)}\n`;
+    extraStudents(g).forEach(function(st) {
+      quotationText += `\n${studentHeading(st).toUpperCase()}\n` + txSch(st) + `${"-".repeat(50)}\n`;
+      buildFeeRows(st.d).forEach(function(item) {
+        const amount = (item.negative && item.value > 0 ? "-" : "") + money(item.value, st.d.country);
+        quotationText += item.label + ": " + amount + (item.note ? " (" + item.note + ")" : "") + "\n";
+      });
+      quotationText += `${"=".repeat(50)}\n${totalLabelFor(g, st.n)}: ${money(st.total, st.d.country)}\n`;
+      if (showNetAgent) quotationText += `${netAgentLabel()}: ${money(netAgentOf(st.d), st.d.country)}\n`;
+    });
+    if (g.count > 1) quotationText += "\n";
+    groupSummaryRows(g, d.country).forEach(function(r) { quotationText += r[0] + ": " + r[1] + "\n"; });
+    quotationText += "\n" + quoteNotes(d, g).map(function(n){ return "* " + n; }).join("\n") + "\n";
     
   } else if (lastMode === 'comparison' && lastCompResults.length) {
     quotationText = `\nPROGRAMME COMPARISON\n${"=".repeat(50)}\n`;
@@ -3899,9 +4933,9 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
     quotationText += `${"=".repeat(50)}\n`;
   }
   
-  const text = `Subject: Your Personalized English Program Quotation
+  const text = `Subject: ${templateEmailSubject(campus)}
 
-Dear Student,
+Dear ${studentGreetingName()},
 
 Thank you for your interest in Oxford International English Schools ${campus}. We're excited to welcome you to our community of learners from around the world. With over 34 years of language education excellence, we've perfected our approach to help you achieve your English goals faster and more effectively.
 
@@ -3943,22 +4977,8 @@ ${info.address}
 
 ${quotationText}
 
-${campusMediaText}
-HOW TO ENROLL - 7 EASY STEPS
-
-1. Fill out the Application form (https://forms.iqschools.net/oieg/Application) and read our School Policies (https://www.oxfordinternationalenglish.com/useful-information/school-policies/)
-
-2. Pay the non-refundable enrolment fee of ${money(registrationFees[country], country)} via Flywire (${info.flywire})
-
-3. We will issue your invoice and Letter of Acceptance (LOA)
-
-4. Complete your full payment via Flywire (${info.flywire})
-
-5. If applicable, share your visa photocopy with our admissions team
-
-6. Once you've paid in full and provided your flight information, we will issue your homestay and airport confirmation
-
-7. Your welcome letter will be sent the Wednesday before your starting date
+${brochureText()}${campusMediaText}
+${enrolStepsText(campus, country, totalWeeks, info.flywire, !!campusPayText)}
 
 ${campusPayText}
 QUESTIONS?
@@ -3972,6 +4992,7 @@ ${rep.name}
 ${rep.title}
 Oxford International English Schools - ${campus}`;
 
+  if (plainOnly === "mail") { sendTemplateEmailToStudent(campus, text); return; }
   if (plainOnly) {
     navigator.clipboard.writeText(text).then(function() {
       alert("Template email copied as plain text.");
@@ -4106,6 +5127,13 @@ function copyRichEmail(plainText) {
    INIT
    ========================================================================= */
 document.addEventListener("DOMContentLoaded", function() {
+  /* extra students' program lists follow the main program list (school/country changes) */
+  new MutationObserver(function() { renderGroupStudents(); updateSecondProgram(); })
+    .observe(document.getElementById("program-type"), { childList:true });
+  ["duration","country","campus","student-category"].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) { el.addEventListener("input", updatePromoGuide); el.addEventListener("change", updatePromoGuide); }
+  });
   const today = new Date();
   const day   = today.getDay();
   const daysUntilMon = (1 - day + 7) % 7 || 7;
