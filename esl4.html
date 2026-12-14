@@ -4561,17 +4561,23 @@ const campusExtras = {
 
 /* English course brochure linked from the template email (all campuses) */
 const ENGLISH_BROCHURE = {
-  label:"OI Global Adult English Brochure 2027",
-  url:"https://marketing-portal.oxfordinternational.com/?sdm_process_download=1&download_id=7754"
+  label:"OI Adult English Global Brochure 2027",
+  url:"https://marketing-portal.oxfordinternational.com/wp-content/uploads/OI-Adult-English-Global-Brochure-2027.pdf"
+};
+const ENGLISH_PRICE_LIST = {
+  label:"Global Adult English Gross Price List 2027",
+  url:"https://marketing-portal.oxfordinternational.com/wp-content/uploads/Global-Adult-English-Gross-Price-List-2027-1-2.pdf"
 };
 function brochureHTML() {
-  return '<h3 style="margin:15px 0 10px 0; color:#333;">Our Brochure</h3>' +
-         '<p style="margin:6px 0;">Download the <a href="' + ENGLISH_BROCHURE.url.replace(/&/g, "&amp;") +
-         '" target="_blank"><strong>' + ENGLISH_BROCHURE.label + '</strong></a> for full course, campus and accommodation details.</p>';
+  const link = function(x) { return '<a href="' + x.url.replace(/&/g, "&amp;") + '" target="_blank"><strong>' + x.label + '</strong></a>'; };
+  return '<h3 style="margin:15px 0 10px 0; color:#333;">Brochure &amp; Price List</h3>' +
+         '<p style="margin:6px 0;">Download the ' + link(ENGLISH_BROCHURE) + ' for full course, campus and accommodation details.</p>' +
+         '<p style="margin:6px 0;">See our regular prices in the ' + link(ENGLISH_PRICE_LIST) + '.</p>';
 }
 function brochureText() {
-  return "OUR BROCHURE\n\nDownload the " + ENGLISH_BROCHURE.label + " for full course, campus and accommodation details:\n" +
-         ENGLISH_BROCHURE.url + "\n\n";
+  return "BROCHURE & PRICE LIST\n\n" +
+         "Download the " + ENGLISH_BROCHURE.label + " for full course, campus and accommodation details:\n" + ENGLISH_BROCHURE.url + "\n\n" +
+         "See our regular prices in the " + ENGLISH_PRICE_LIST.label + ":\n" + ENGLISH_PRICE_LIST.url + "\n\n";
 }
 
 function campusExtrasHTML(campus) {
@@ -4879,6 +4885,7 @@ function showTemplateEmail() {
       <p style="font-weight:normal;">Dear ${escapeHTML(studentGreetingName())},</p>
       
       <p style="font-weight:normal;">Thank you for your interest in Oxford International English Schools ${campus}. We're excited to welcome you to our community of learners from around the world. With over 34 years of language education excellence, we've perfected our approach to help you achieve your English goals faster and more effectively.</p>
+      <p style="font-weight:normal;"><strong>Flexible start dates:</strong> you can start your course on any Monday.</p>
       
       <h3 style="margin:15px 0 10px 0; color:#333;">Why Choose Oxford International?</h3>
       
@@ -5096,6 +5103,8 @@ function copyTemplateEmailToClipboard(campus, country, plainOnly) {
 Dear ${studentGreetingName()},
 
 Thank you for your interest in Oxford International English Schools ${campus}. We're excited to welcome you to our community of learners from around the world. With over 34 years of language education excellence, we've perfected our approach to help you achieve your English goals faster and more effectively.
+
+Flexible start dates: you can start your course on any Monday.
 
 WHY CHOOSE OXFORD INTERNATIONAL?
 
