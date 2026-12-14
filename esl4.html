@@ -162,32 +162,9 @@
 </div>
 
 <div id="second-prog-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#f3f0ff; border-radius:5px; border-left:4px solid #534AB7;">
-  <div class="field-row">
-    <div>
-      <label for="second-prog">Program 2 <span class="field-hint">(Halifax, same student)</span></label>
-      <select id="second-prog" onchange="updateSecondProgram()">
-        <option value="">None</option>
-        <option value="UCP 400">University College Pathway 400</option>
-      </select>
-    </div>
-    <div id="second-weeks-wrap" style="display:none;">
-      <label for="second-weeks">Program 2 weeks</label>
-      <input type="number" id="second-weeks" min="1" value="10">
-    </div>
-  </div>
-  <div id="third-prog-row" class="field-row" style="display:none;">
-    <div>
-      <label for="third-prog">Program 3 <span class="field-hint">(optional)</span></label>
-      <select id="third-prog" onchange="updateSecondProgram()">
-        <option value="">None</option>
-        <option value="UCP 500">University College Pathway 500</option>
-      </select>
-    </div>
-    <div id="third-weeks-wrap" style="display:none;">
-      <label for="third-weeks">Program 3 weeks</label>
-      <input type="number" id="third-weeks" min="1" value="10">
-    </div>
-  </div>
+  <div style="font-weight:bold; font-size:13px; color:#534AB7; margin-bottom:6px;">Additional programs <span class="field-hint">(same student, taken one after another)</span></div>
+  <div id="extra-prog-rows"></div>
+  <button type="button" class="btn" id="extra-prog-add" onclick="addExtraProgramRow()" style="width:auto; padding:7px 12px; background:#534AB7; margin-bottom:4px;">+ Add a program</button>
   <div id="second-prog-hint" class="field-hint" style="display:none;">Programs run one after another. Registration is charged once; materials and insurance are added for each extra program. The discount % also applies to each extra program's tuition; the flat promo discount applies to program 1 only.</div>
 </div>
 
@@ -210,6 +187,13 @@
     <label>Accommodation duration <span class="field-hint">(weeks)</span></label>
     <input type="number" id="homestay-duration" min="0" value="0">
   </div>
+</div>
+
+<div id="extra-accom-wrap" style="display:none; margin-bottom:10px; padding:10px 12px; background:#eef7ff; border-radius:5px; border-left:4px solid #0077cc;">
+  <div style="font-weight:bold; font-size:13px; color:#0077cc; margin-bottom:6px;">Additional accommodation <span class="field-hint">(same student, e.g. homestay then residence)</span></div>
+  <div id="extra-accom-rows"></div>
+  <button type="button" class="btn btn-blue" id="extra-accom-add" onclick="addExtraAccomRow()" style="width:auto; padding:7px 12px; margin-bottom:4px;">+ Add accommodation</button>
+  <div id="extra-accom-hint" class="field-hint" style="display:none;">Each stay is priced on its own start date and weeks (monthly rates, high season, residence fees and deposits, minor fee). The placement fee is charged once.</div>
 </div>
 
 <div class="field-row">
@@ -1781,7 +1765,9 @@ function calculateGeneric(prog) {
   const custodian   = country === "Canada" ? custodianFee : 0;
 
   const extraProgList = ccProg ? [] : extraProgramsFor(country, campus, cat, optOutIns, Math.max(0, Math.min(discountInput, 100)));
-  const total = extraProgList.reduce(function(a, x) { return a + x.total; }, 0) + tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
+  const extraAccomList = ccProg ? [] : extraAccomsFor(prog, !accom.none);
+  const total = extraAccomList.reduce(function(a, x) { return a + x.total; }, 0) +
+    extraProgList.reduce(function(a, x) { return a + x.total; }, 0) + tuitionFinal + regFee + matTotal + accomBase + extraNightFee + pFee + hsTotal
     + accomAppFee + accomAmenities
     + dietFee + supplementFee + insFee + transferFee + electiveFee + lessonsFee
     + custodian + i20Fee + changeFee + ieltsExamFee;
@@ -1800,7 +1786,7 @@ function calculateGeneric(prog) {
     extraDiscountNote:extraDiscountNote,
     promoDiscountAmount:promoDiscountAmount, promoNote:promoNote,
     tuitionFinal:tuitionFinal,
-    regFee:regFee, matTotal:matTotal, matNote:matNote, extraProgs:extraProgList,
+    regFee:regFee, matTotal:matTotal, matNote:matNote, extraProgs:extraProgList, extraAccoms:extraAccomList,
     accomName:accom.name, accomRate:accom.rate, accomUnit:accom.unit, accomWeeks:accomWeeks,
     billedUnits:billedUnits, accomBase:accomBase, accomMonths:accomMonths, accomLeftWeeks:accomLeftWeeks,
     accomMonthlyRate:accom.monthlyRate || 0,
@@ -1841,25 +1827,199 @@ function formatQuoteDate(iso) {
    e.g. General English then UCP. Program 2 adds its own tuition, materials and
    insurance; registration, accommodation and other fees stay with program 1.
    ========================================================================= */
-const SECOND_PROGRAM_CAMPUSES = ["Halifax"];
+const MAX_EXTRA_PROGRAMS = 5;
+/* Programs not offered as an extra program, per campus */
+const EXTRA_PROGRAM_EXCLUDE = { Halifax:["UCP 300"] };
 function secondProgramAvailable() {
-  return document.getElementById("country").value === "Canada" &&
-         SECOND_PROGRAM_CAMPUSES.indexOf(document.getElementById("campus").value) !== -1 &&
-         !isJunior() && !isCareerCollege();
+  return !!document.getElementById("country").value && !isJunior() && !isCareerCollege();
+}
+function extraProgramOptions() {
+  const campus  = document.getElementById("campus").value;
+  const exclude = EXTRA_PROGRAM_EXCLUDE[campus] || [];
+  return Array.prototype.map.call(document.getElementById("program-type").options, function(o) { return { v:o.value, t:o.text }; })
+    .filter(function(o) { return exclude.indexOf(o.v) === -1; });
+}
+function addExtraProgramRow() {
+  const box = document.getElementById("extra-prog-rows");
+  if (box.children.length >= MAX_EXTRA_PROGRAMS) return;
+  const row = document.createElement("div");
+  row.className = "extra-prog-row";
+  row.style.cssText = "display:grid; grid-template-columns:1.8fr 1.3fr 0.7fr auto; gap:8px; align-items:end;";
+  row.dataset.auto = "1";               /* start date follows the previous program until edited */
+  row.innerHTML =
+    '<div><label class="extra-prog-label"></label><select class="extra-prog-select"></select></div>' +
+    '<div><label>Start date</label><input type="date" class="extra-prog-start" oninput="this.closest(\'.extra-prog-row\').dataset.auto=\'0\'" ' +
+    'style="width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:10px; background-color:#f9f9f9; color:#333; font-size:13px;"></div>' +
+    '<div><label>Weeks</label><input type="number" class="extra-prog-weeks" min="1" oninput="refreshExtraProgramDates()" value="' + (parseInt(document.getElementById("duration").value) || 4) + '"></div>' +
+    '<button type="button" title="Remove this program" onclick="removeExtraProgramRow(this)" ' +
+    'style="margin-bottom:10px; padding:8px 11px; border:none; border-radius:5px; background:#c0392b; color:#fff; cursor:pointer;">&times;</button>';
+  box.appendChild(row);
+  updateSecondProgram();
+  const sel = row.querySelector("select");
+  if (sel.options.length) sel.value = sel.options[0].value;
+  refreshExtraProgramDates();
+}
+/* Next Monday on or after a date (ISO in, ISO out) */
+function nextMondayISO(iso) {
+  const d = new Date(iso + "T00:00:00");
+  if (isNaN(d.getTime())) return "";
+  d.setDate(d.getDate() + ((8 - d.getDay()) % 7));
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+/* Day after a program ends: start + weeks (Mondays line up week to week) */
+function afterProgramISO(startISO, weeks) {
+  const end = courseEndDate(startISO, weeks);
+  if (!end) return "";
+  const d = new Date(end + "T00:00:00"); d.setDate(d.getDate() + 1);
+  return nextMondayISO(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"));
+}
+/* Rows still on their default start: the Monday after the program before them ends */
+function refreshExtraProgramDates() {
+  let prevStart = document.getElementById("start-date").value;
+  const free = parseInt((document.getElementById("free-weeks") || {}).value) || 0;
+  let prevWeeks = (parseInt(document.getElementById("duration").value) || 0) + free;
+  document.querySelectorAll("#extra-prog-rows .extra-prog-row").forEach(function(row) {
+    const inp = row.querySelector(".extra-prog-start");
+    if (row.dataset.auto === "1" || !inp.value) { inp.value = afterProgramISO(prevStart, prevWeeks) || inp.value; row.dataset.auto = "1"; }
+    prevStart = inp.value;
+    prevWeeks = parseInt(row.querySelector(".extra-prog-weeks").value) || 0;
+  });
+}
+function removeExtraProgramRow(btn) {
+  const row = btn.closest(".extra-prog-row");
+  if (row) row.remove();
+  updateSecondProgram();
+  refreshExtraProgramDates();
 }
 function updateSecondProgram() {
   const wrap = document.getElementById("second-prog-wrap");
   if (!wrap) return;
   const avail = secondProgramAvailable();
   wrap.style.display = avail ? "block" : "none";
-  const p2 = document.getElementById("second-prog"), p3 = document.getElementById("third-prog");
-  if (!avail) { p2.value = ""; p3.value = ""; }
-  if (!p2.value) p3.value = "";               /* program 3 only follows a program 2 */
-  document.getElementById("second-weeks-wrap").style.display = p2.value ? "block" : "none";
-  document.getElementById("third-prog-row").style.display    = p2.value ? "grid"  : "none";
-  document.getElementById("third-weeks-wrap").style.display  = p3.value ? "block" : "none";
-  document.getElementById("second-prog-hint").style.display  = p2.value ? "block" : "none";
+  const box = document.getElementById("extra-prog-rows");
+  if (!avail) box.innerHTML = "";
+  const opts = extraProgramOptions();
+  const html = opts.map(function(o) { return '<option value="' + o.v + '">' + o.t + '</option>'; }).join("");
+  Array.prototype.forEach.call(box.children, function(row, i) {
+    row.querySelector(".extra-prog-label").textContent = "Program " + (i + 2);
+    const sel = row.querySelector("select"), keep = sel.value;
+    sel.innerHTML = html;
+    if (opts.some(function(o) { return o.v === keep; })) sel.value = keep;
+  });
+  const n = box.children.length;
+  document.getElementById("extra-prog-add").style.display = n >= MAX_EXTRA_PROGRAMS ? "none" : "inline-block";
+  document.getElementById("extra-prog-add").textContent = n ? "+ Add another program" : "+ Add a program";
+  document.getElementById("second-prog-hint").style.display = n ? "block" : "none";
 }
+/* ---------- Additional accommodation ---------- */
+const MAX_EXTRA_ACCOMS = 4;
+let computingAddon = false;            /* true while pricing an extra stay, so it doesn't recurse */
+function extraAccomAvailable() { return !!document.getElementById("country").value && !isJunior(); }
+function extraAccomOptions() {
+  return Array.prototype.map.call(document.getElementById("homestay-type").options, function(o) { return { v:o.value, t:o.text }; })
+    .filter(function(o) { return !/^No Accommodation$/i.test(o.v) && !/^No Accommodation$/i.test(o.t); });
+}
+function addExtraAccomRow() {
+  const box = document.getElementById("extra-accom-rows");
+  if (box.children.length >= MAX_EXTRA_ACCOMS) return;
+  const fieldCss = "width:100%; padding:9px 10px; border-radius:5px; border:1px solid #ccc; margin-bottom:10px; background-color:#f9f9f9; color:#333; font-size:13px;";
+  const row = document.createElement("div");
+  row.className = "extra-accom-row";
+  row.dataset.auto = "1";
+  row.style.cssText = "display:grid; grid-template-columns:1.8fr 1.3fr 0.7fr auto; gap:8px; align-items:end;";
+  row.innerHTML =
+    '<div><label class="extra-accom-label"></label><select class="extra-accom-select"></select></div>' +
+    '<div><label>Start date</label><input type="date" class="extra-accom-start" oninput="this.closest(\'.extra-accom-row\').dataset.auto=\'0\'" style="' + fieldCss + '"></div>' +
+    '<div><label>Weeks</label><input type="number" class="extra-accom-weeks" min="1" value="4" oninput="refreshExtraAccomDates()" style="' + fieldCss + '"></div>' +
+    '<button type="button" title="Remove this accommodation" onclick="removeExtraAccomRow(this)" ' +
+    'style="margin-bottom:10px; padding:8px 11px; border:none; border-radius:5px; background:#c0392b; color:#fff; cursor:pointer;">&times;</button>';
+  box.appendChild(row);
+  updateExtraAccom();
+  refreshExtraAccomDates();
+}
+function removeExtraAccomRow(btn) {
+  const row = btn.closest(".extra-accom-row");
+  if (row) row.remove();
+  updateExtraAccom();
+  refreshExtraAccomDates();
+}
+/* Default start: the day the previous stay ends (start + weeks) */
+function refreshExtraAccomDates() {
+  let prevStart = document.getElementById("start-date").value;
+  let prevWeeks = parseInt(document.getElementById("homestay-duration").value) || 0;
+  document.querySelectorAll("#extra-accom-rows .extra-accom-row").forEach(function(row) {
+    const inp = row.querySelector(".extra-accom-start");
+    if (row.dataset.auto === "1" || !inp.value) {
+      const d = new Date(prevStart + "T00:00:00");
+      if (!isNaN(d.getTime())) {
+        d.setDate(d.getDate() + prevWeeks * 7);
+        inp.value = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+      row.dataset.auto = "1";
+    }
+    prevStart = inp.value;
+    prevWeeks = parseInt(row.querySelector(".extra-accom-weeks").value) || 0;
+  });
+}
+function updateExtraAccom() {
+  const wrap = document.getElementById("extra-accom-wrap");
+  if (!wrap) return;
+  const avail = extraAccomAvailable();
+  wrap.style.display = avail ? "block" : "none";
+  const box = document.getElementById("extra-accom-rows");
+  if (!avail) box.innerHTML = "";
+  const opts = extraAccomOptions();
+  const html = opts.map(function(o) { return '<option value="' + o.v + '">' + o.t + '</option>'; }).join("");
+  Array.prototype.forEach.call(box.children, function(row, i) {
+    row.querySelector(".extra-accom-label").textContent = "Accommodation " + (i + 2);
+    const sel = row.querySelector("select"), keep = sel.value;
+    sel.innerHTML = html;
+    if (opts.some(function(o) { return o.v === keep; })) sel.value = keep;
+  });
+  const n = box.children.length;
+  document.getElementById("extra-accom-add").style.display = n >= MAX_EXTRA_ACCOMS ? "none" : "inline-block";
+  document.getElementById("extra-accom-add").textContent = n ? "+ Add more accommodation" : "+ Add accommodation";
+  document.getElementById("extra-accom-hint").style.display = n ? "block" : "none";
+}
+/* Price one extra stay with the same rules as the main accommodation, by running the
+   quote with that stay's type, start date and weeks, and keeping the accommodation parts. */
+const ACCOM_KEYS = ["accomName","accomRate","accomUnit","accomWeeks","billedUnits","accomBase","accomMonths","accomLeftWeeks","accomMonthlyRate",
+  "accomDeposit","accomMinWeeks","accomMaxNights","accomTaxNote","accomAppFee","accomAmenities","accomAmenitiesLabel","amenitiesUnits",
+  "pFee","hsTotal","hsRate","hsUnits","dietFee","supplementFee","accomMinAge","country"];
+function extraAccomsFor(prog, mainHasAccom) {
+  if (computingAddon || !extraAccomAvailable()) return [];
+  const rows = document.querySelectorAll("#extra-accom-rows .extra-accom-row");
+  if (!rows.length) return [];
+  const ht = document.getElementById("homestay-type"), hd = document.getElementById("homestay-duration");
+  const sd = document.getElementById("start-date"), xn = document.getElementById("extra-nights");
+  const keep = { ht:ht.value, hd:hd.value, sd:sd.value, xn:xn ? xn.value : null };
+  const out = [];
+  let placementCharged = mainHasAccom;
+  computingAddon = true;
+  try {
+    rows.forEach(function(row) {
+      const type  = row.querySelector("select").value;
+      const weeks = parseInt(row.querySelector(".extra-accom-weeks").value) || 0;
+      const start = row.querySelector(".extra-accom-start").value;
+      if (!type || weeks < 1) return;
+      ht.value = type; hd.value = String(weeks); if (start) sd.value = start; if (xn) xn.value = "0";
+      const r = calculateGeneric(prog);
+      const x = { n:out.length + 2, start:start, end:"" };
+      ACCOM_KEYS.forEach(function(k) { x[k] = r[k]; });
+      if (start) { const e = new Date(start + "T00:00:00"); e.setDate(e.getDate() + weeks * 7); x.end = e.toISOString().slice(0, 10); }
+      if (placementCharged) x.pFee = 0; else placementCharged = x.pFee > 0;
+      x.total = x.accomBase + x.accomAppFee + x.accomAmenities + x.pFee + x.hsTotal + x.dietFee + x.supplementFee;
+      out.push(x);
+      ht.value = keep.ht; hd.value = keep.hd; sd.value = keep.sd; if (xn) xn.value = keep.xn;
+    });
+  } finally {
+    ht.value = keep.ht; hd.value = keep.hd; sd.value = keep.sd; if (xn) xn.value = keep.xn;
+    computingAddon = false;
+  }
+  return out;
+}
+function extraAccoms(dd) { return (dd && dd.extraAccoms) || []; }
+
 /* One extra program's figures (tuition, materials, insurance) */
 function extraProgramFigures(n, prog, weeks, country, campus, cat, optOutIns, discPct) {
   /* UCP has one published (block) price with no onshore rate, so extra programs
@@ -1878,17 +2038,20 @@ function extraProgramFigures(n, prog, weeks, country, campus, cat, optOutIns, di
     total:pp.tuition * (1 - (discPct || 0) / 100) + matTotal + insFee
   };
 }
-/* Program 2 (UCP 400) and optional program 3 (UCP 500) for this student */
+/* Every additional program for this student, in order (program 2, 3, ...) */
 function extraProgramsFor(country, campus, cat, optOutIns, discPct) {
-  if (!secondProgramAvailable()) return [];
+  if (computingAddon || !secondProgramAvailable()) return [];
   const out = [];
-  const p2 = document.getElementById("second-prog").value;
-  const w2 = parseInt(document.getElementById("second-weeks").value) || 0;
-  if (!p2 || w2 < 1) return out;
-  out.push(extraProgramFigures(2, p2, w2, country, campus, cat, optOutIns, discPct));
-  const p3 = document.getElementById("third-prog").value;
-  const w3 = parseInt(document.getElementById("third-weeks").value) || 0;
-  if (p3 && w3 >= 1) out.push(extraProgramFigures(3, p3, w3, country, campus, cat, optOutIns, discPct));
+  document.querySelectorAll("#extra-prog-rows .extra-prog-row").forEach(function(row) {
+    const prog  = row.querySelector("select").value;
+    const weeks = parseInt(row.querySelector(".extra-prog-weeks").value) || 0;
+    if (prog && weeks >= 1) {
+      const x = extraProgramFigures(out.length + 2, prog, weeks, country, campus, cat, optOutIns, discPct);
+      x.start = row.querySelector(".extra-prog-start").value || "";
+      x.end   = x.start ? courseEndDate(x.start, weeks) : "";
+      out.push(x);
+    }
+  });
   return out;
 }
 function extraProgs(dd) { return (dd && dd.extraProgs) || []; }
@@ -1917,8 +2080,14 @@ function quoteHeaderRows(d, extra) {
   if (!d.junior) rows.push(["Category", d.cat.toUpperCase()]);
   rows.push(["School", d.school]);
   if (extra && extra.programsCompared) rows.push(["Programs compared", extra.programsCompared]);
-  else if (extraProgs(d).length) rows.push(["Programs", "1. " + d.progLabel +
-    extraProgs(d).map(function(x) { return "  then  " + x.n + ". " + x.label; }).join("")]);
+  else if (extraProgs(d).length) {
+    const shortDate = function(iso) { return iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-CA", { month:"short", day:"numeric", year:"numeric" }) : ""; };
+    const s1 = document.getElementById("start-date").value;
+    const f1 = parseInt((document.getElementById("free-weeks") || {}).value) || 0;
+    const e1 = courseEndDate(s1, (parseInt(d.duration) || 0) + f1);
+    rows.push(["Programs", "1. " + d.progLabel + (s1 ? " (" + shortDate(s1) + " - " + shortDate(e1) + ")" : "") +
+      extraProgs(d).map(function(x) { return "  then  " + x.n + ". " + x.label + (x.start ? " (" + shortDate(x.start) + " - " + shortDate(x.end) + ")" : ""); }).join("")]);
+  }
   else rows.push(["Program", d.progLabel]);
   rows.push(
     ["Campus",            d.campus + ", " + d.country],
@@ -1942,8 +2111,13 @@ function quoteHeaderRows(d, extra) {
       ["Student type",      d.studentType + (d.supplementFee > 0 ? " (minor supplement applies)" : "")]
     );
     const startISO = document.getElementById("start-date").value;
-    const endISO   = courseEndDate(startISO, totalWeeks);
+    let endISO     = courseEndDate(startISO, totalWeeks);
+    /* with dated extra programs, the course ends when the last one ends */
+    extraProgs(d).forEach(function(x) { if (x.end && (!endISO || x.end > endISO)) endISO = x.end; });
     rows.push(["Start date", formatQuoteDate(startISO)]);
+    extraAccoms(d).forEach(function(x) {
+      rows.push(["Accommodation " + x.n, x.accomName + (x.start ? " (" + formatQuoteDate(x.start) + ", " + x.accomWeeks + " wks)" : "")]);
+    });
     if (endISO) rows.push(["End date", formatQuoteDate(endISO)]);
   }
   if (d.isExtension) rows.push(["Quote type", "Course extension (enrolment fee waived)"]);
@@ -2103,6 +2277,9 @@ function groupSummaryRows(g, country) {
 /* Notes printed under every total: promo validity and the per-student disclaimer */
 function quoteNotes(d, g) {
   const notes = [];
+  extraAccoms(d).forEach(function(x) {
+    if (d.studentType === "Minor" && x.accomMinAge >= 18) notes.unshift("WARNING: minimum age for " + x.accomName + " is " + x.accomMinAge + ". Not available to minors.");
+  });
   if (d.studentType === "Minor" && d.accomMinAge >= 18) {
     notes.unshift("WARNING: minimum age for " + d.accomName + " is " + d.accomMinAge + ". Not available to minors - choose homestay " + (d.country === "USA" ? "half board." : "full or half board."));
   }
@@ -2163,29 +2340,37 @@ function buildFeeRows(d) {
     add("Program " + x.n + " materials", x.matTotal, x.matNote);
     if (x.insFee > 0) add("Program " + x.n + " insurance", x.insFee, x.insNote);
   });
-  if (d.accomBase > 0) {
-    let aNote = money(d.accomRate, d.country) + "/" + d.accomUnit + " x " + d.billedUnits + " " + d.accomUnit + (d.billedUnits === 1 ? "" : "s");
-    if (d.accomMonths > 0) {
-      const leftCost = d.accomLeftWeeks * d.accomRate;
-      aNote = money(d.accomMonthlyRate, d.country) + "/month x " + d.accomMonths + " (30-day rate)";
-      if (d.accomLeftWeeks > 0) aNote += leftCost > d.accomMonthlyRate
-        ? " + 1 more month for the last " + d.accomLeftWeeks + " wks (cheaper than weekly)"
-        : " + " + money(d.accomRate, d.country) + "/week x " + d.accomLeftWeeks;
+  function addAccomRows(a, pre, when) {
+  if (a.accomBase > 0) {
+      let aNote = money(a.accomRate, a.country) + "/" + a.accomUnit + " x " + a.billedUnits + " " + a.accomUnit + (a.billedUnits === 1 ? "" : "s");
+      if (a.accomMonths > 0) {
+        const leftCost = a.accomLeftWeeks * a.accomRate;
+        aNote = money(a.accomMonthlyRate, a.country) + "/month x " + a.accomMonths + " (30-day rate)";
+        if (a.accomLeftWeeks > 0) aNote += leftCost > a.accomMonthlyRate
+          ? " + 1 more month for the last " + a.accomLeftWeeks + " wks (cheaper than weekly)"
+          : " + " + money(a.accomRate, a.country) + "/week x " + a.accomLeftWeeks;
+      }
+      if (a.accomDeposit > 0) aNote += "; refundable security deposit " + money(a.accomDeposit, a.country) + " (not in total)";
+      if (a.accomMinWeeks > 0 && a.accomWeeks < a.accomMinWeeks) aNote += "; minimum stay " + a.accomMinWeeks + " weeks";
+      if (a.accomTaxNote) aNote += "; " + a.accomTaxNote;
+      if (a.accomMaxNights > 0) aNote += "; maximum stay " + a.accomMaxNights + " nights";
+      if (when) aNote = when + "; " + aNote;
+      add((pre ? pre.replace(/: $/, "") + " - " : "Accommodation - ") + a.accomName, a.accomBase, aNote);
     }
-    if (d.accomDeposit > 0) aNote += "; refundable security deposit " + money(d.accomDeposit, d.country) + " (not in total)";
-    if (d.accomMinWeeks > 0 && d.accomWeeks < d.accomMinWeeks) aNote += "; minimum stay " + d.accomMinWeeks + " weeks";
-    if (d.accomTaxNote) aNote += "; " + d.accomTaxNote;
-    if (d.accomMaxNights > 0) aNote += "; maximum stay " + d.accomMaxNights + " nights";
-    add("Accommodation - " + d.accomName, d.accomBase, aNote);
+    if (a.extraNightFee > 0) add(pre + "Extra nights", a.extraNightFee, money(a.extraNightFee / a.extraNights, a.country) + "/night x " + a.extraNights);
+    if (a.accomAppFee > 0) add(pre + "Residence application fee", a.accomAppFee, "Flat, non-refundable");
+    if (a.accomAmenities > 0) add(pre + (a.accomAmenitiesLabel ? a.accomAmenitiesLabel : "Residence amenities fee"), a.accomAmenities,
+        a.amenitiesUnits > 1 ? money(a.accomAmenities / a.amenitiesUnits, a.country) + "/month x " + a.amenitiesUnits : "Flat");
+    if (a.pFee > 0) add(pre + "Accommodation placement", a.pFee, "Flat, non-refundable");
+    if (a.hsTotal > 0) add(pre + "High season surcharge", a.hsTotal, money(a.hsRate, a.country) + " x " + a.hsUnits + " " + a.accomUnit + (a.hsUnits === 1 ? "" : "s"));
+    if (a.dietFee > 0) add(pre + "Special diet supplement", a.dietFee, money(specialDietWeekly, a.country) + "/wk x " + a.accomWeeks + " wks");
+    if (a.supplementFee > 0) add(pre + "Minor homestay supplement", a.supplementFee, money(MINOR_SUPPLEMENT_WEEKLY_RATE, a.country) + "/wk x " + a.accomWeeks + " wks");
   }
-  if (d.extraNightFee > 0) add("Extra nights", d.extraNightFee, money(d.extraNightFee / d.extraNights, d.country) + "/night x " + d.extraNights);
-  if (d.accomAppFee > 0) add("Residence application fee", d.accomAppFee, "Flat, non-refundable");
-  if (d.accomAmenities > 0) add(d.accomAmenitiesLabel ? d.accomAmenitiesLabel : "Residence amenities fee", d.accomAmenities,
-      d.amenitiesUnits > 1 ? money(d.accomAmenities / d.amenitiesUnits, d.country) + "/month x " + d.amenitiesUnits : "Flat");
-  if (d.pFee > 0) add("Accommodation placement", d.pFee, "Flat, non-refundable");
-  if (d.hsTotal > 0) add("High season surcharge", d.hsTotal, money(d.hsRate, d.country) + " x " + d.hsUnits + " " + d.accomUnit + (d.hsUnits === 1 ? "" : "s"));
-  if (d.dietFee > 0) add("Special diet supplement", d.dietFee, money(specialDietWeekly, d.country) + "/wk x " + d.accomWeeks + " wks");
-  if (d.supplementFee > 0) add("Minor homestay supplement", d.supplementFee, money(MINOR_SUPPLEMENT_WEEKLY_RATE, d.country) + "/wk x " + d.accomWeeks + " wks");
+  addAccomRows(d, "", "");
+  extraAccoms(d).forEach(function(x) {
+    const when = x.start ? "from " + formatQuoteDate(x.start) + " for " + x.accomWeeks + " wks" : "";
+    addAccomRows(x, "Accommodation " + x.n + ": ", when);
+  });
   const insDays  = d.junior ? d.juniorNights : d.duration * 7;
   const insRate  = d.junior ? (juniorFees[d.country] || juniorFees.Canada).insurancePerDay : insuranceRates[d.country];
   add("Medical insurance", d.insFee, d.optOutIns ? "Opted out" : money(insRate, d.country) + "/day x " + insDays + " days");
@@ -2577,6 +2762,25 @@ function calculateASP() {
    ========================================================================= */
 /* Draws the on-screen weekly schedule onto a new PDF page, cell by cell with the
    same colours. Uses whatever schedule is showing for the quoted program. */
+/* Comparison PDFs: page 2 shows the Intensive 30 schedule as the sample */
+function drawComparisonSchedule(doc, margin, pageW) {
+  const sel = document.getElementById("program-type");
+  const has = Array.prototype.some.call(sel.options, function(o) { return o.value === "Intensive 30"; });
+  if (!has) return;                       /* no Intensive 30 timetable (e.g. New York) */
+  const keep = sel.value;
+  const disp = document.getElementById("schedule-display");
+  const keepDisp = disp ? disp.style.display : "";
+  try {
+    sel.value = "Intensive 30";
+    showSchedule();
+    drawSchedulePage(doc, margin, pageW);
+  } finally {
+    sel.value = keep;
+    showSchedule();
+    if (disp) disp.style.display = keepDisp;
+  }
+}
+
 function drawSchedulePage(doc, margin, pageW) {
   const box   = document.getElementById("schedule-content");
   const disp  = document.getElementById("schedule-display");
@@ -2697,8 +2901,10 @@ function downloadPDF() {
       details.forEach(function(row) {
         checkPage(6);
         doc.setTextColor(120,120,120); doc.text(row[0], margin, y);
-        doc.setTextColor(40,40,40);    doc.text(String(row[1]), margin + 50, y);
-        y += 6;
+        doc.setTextColor(40,40,40);
+        const vLines = doc.splitTextToSize(String(row[1]), colW - 50);
+        vLines.forEach(function(l, li) { doc.text(l, margin + 50, y + li * 4.2); });
+        y += 6 + (vLines.length - 1) * 4.2;
       });
 
       const g = lastGroup || buildQuoteGroup(d);
@@ -2714,12 +2920,17 @@ function downloadPDF() {
       doc.setFontSize(9);
       buildFeeRows(dd).forEach(function(item, idx) {
         const hasNote   = !!item.note;
-        const rowHeight = hasNote ? 9.5 : 6.5;
+        doc.setFontSize(9);
+        const lblLines  = doc.splitTextToSize(item.label, colW - 40);
+        doc.setFontSize(7.5);
+        const noteLines = hasNote ? doc.splitTextToSize(item.note, colW - 4) : [];
+        doc.setFontSize(9);
+        const rowHeight = 6.5 + (lblLines.length - 1) * 4 + (hasNote ? 3 + noteLines.length * 3.3 : 0);
         checkPage(rowHeight + 2);
         if (idx % 2 === 0) { doc.setFillColor(248,248,248); doc.rect(margin, y-4, colW, rowHeight, "F"); }
 
         doc.setFont("helvetica","normal"); doc.setTextColor(50,50,50); doc.setFontSize(9);
-        doc.text(item.label, margin+2, y);
+        lblLines.forEach(function(l, li) { doc.text(l, margin+2, y + li * 4); });
         doc.setFont("helvetica","bold");
         if (item.negative) doc.setTextColor(192,57,43);
         doc.text((item.negative ? "-" : "") + money(item.value, dd.country), pageW-margin, y, {align:"right"});
@@ -2727,7 +2938,7 @@ function downloadPDF() {
 
         if (hasNote) {
           doc.setFont("helvetica","normal"); doc.setTextColor(150,150,150); doc.setFontSize(7.5);
-          doc.text(item.note, margin+2, y+4.5);
+          noteLines.forEach(function(l, li) { doc.text(l, margin+2, y + (lblLines.length - 1) * 4 + 4.5 + li * 3.3); });
           doc.setFontSize(9); doc.setTextColor(50,50,50);
         }
         y += rowHeight;
@@ -2892,6 +3103,7 @@ function downloadPDF() {
 
     /* Page 2: sample weekly schedule for the quoted program (single quotes only) */
     if (lastMode === 'single' && lastCalcData) drawSchedulePage(doc, margin, pageW);
+    else if (lastMode === 'comparison' && lastCompResults.length) drawComparisonSchedule(doc, margin, pageW);
 
     const pageCount = doc.internal.getNumberOfPages();
     for (let pg = 1; pg <= pageCount; pg++) {
@@ -3223,11 +3435,10 @@ function clearForm() {
   document.getElementById("discount").value          = 0;
   document.getElementById("promo-auto").checked      = true;
   document.getElementById("student-name").value      = "";
-  document.getElementById("second-prog").value       = "";
-  document.getElementById("third-prog").value        = "";
-  document.getElementById("second-weeks").value      = 10;
-  document.getElementById("third-weeks").value       = 10;
+  document.getElementById("extra-prog-rows").innerHTML = "";
   updateSecondProgram();
+  document.getElementById("extra-accom-rows").innerHTML = "";
+  updateExtraAccom();
   document.getElementById("student-count").value     = "1";
   document.getElementById("group-mode").value        = "same";
   renderGroupStudents();
@@ -5076,6 +5287,13 @@ document.addEventListener("DOMContentLoaded", function() {
   /* extra students' program lists follow the main program list (school/country changes) */
   new MutationObserver(function() { renderGroupStudents(); updateSecondProgram(); })
     .observe(document.getElementById("program-type"), { childList:true });
+  new MutationObserver(function() { updateExtraAccom(); })
+    .observe(document.getElementById("homestay-type"), { childList:true });
+  ["start-date","duration","free-weeks","homestay-duration"].forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("input", function() { refreshExtraProgramDates(); refreshExtraAccomDates(); });
+  });
+  updateExtraAccom();
   ["duration","country","campus","student-category"].forEach(function(id) {
     const el = document.getElementById(id);
     if (el) { el.addEventListener("input", updatePromoGuide); el.addEventListener("change", updatePromoGuide); }
