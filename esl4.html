@@ -4732,6 +4732,30 @@ function enrolStepsText(campus, country, weeks, flywire, hasPayInfo) {
          steps.map(function(st, i){ return (i + 1) + ". " + st[1]; }).join("\n\n");
 }
 
+/* Lesson summary for the short template: lessons, lesson length and weekly hours
+   for the quoted program (and any additional programs). Returns lines of text. */
+function lessonSummaryLines(d, country) {
+  const mins = country === "USA" ? 50 : 45;
+  const lines = [];
+  const one = function(prog, label, n) {
+    const lessons = programmeLessonCount(prog);
+    if (!(lessons >= 10 && lessons <= 40)) return;      /* skip UCP, evening and other non-weekly-lesson programs */
+    const head = (n ? "Program " + n + " - " : "") + label + ": ";
+    let line = head + lessons + " lessons per week (" + mins + " minutes each) = " + fmtHoursMins(lessons * mins) + " of class time per week.";
+    if (country === "Canada") {
+      const pm = Math.max(0, lessons - 20);
+      line += pm > 0
+        ? " Mornings: 20 core General English lessons, Monday to Friday. Afternoons: " + pm + " elective lessons."
+        : " All lessons are in the morning, Monday to Friday.";
+    }
+    lines.push(line);
+  };
+  const extras = extraProgs(d);
+  one(d.prog, d.progLabel, extras.length ? 1 : 0);
+  extras.forEach(function(x) { one(x.prog, x.label, x.n); });
+  return lines;
+}
+
 /* Short Template Email: greeting, the quote, How to Enroll steps and signature only.
    It shares everything with the full template; shortTemplateMode switches the body. */
 let shortTemplateMode = false;
@@ -5001,6 +5025,13 @@ function showTemplateEmailBody() {
       <p style="font-weight:normal;">Dear ${escapeHTML(studentGreetingName())},</p>
       <p style="font-weight:normal;">Thank you for your interest in Oxford International English Schools ${campus}. Please find your quotation below, followed by the steps to enroll.</p>
       ${quotationSection}
+      ${(function() {
+        const ls = lastCalcData ? lessonSummaryLines(lastCalcData, country) : [];
+        return ls.length ? '<h3 style="margin:15px 0 10px 0; color:#333;">Your Lessons</h3>' +
+          '<div style="background:#fff8e1; border-left:4px solid #FFB84D; padding:10px 12px; border-radius:3px; margin:10px 0;">' +
+          ls.map(function(l) { return '<p style="margin:4px 0;">' + l + '</p>'; }).join('') + '</div>' : '';
+      })()}
+      ${scheduleSection}
       ${enrolStepsHTML(campus, country, totalWeeks, info.flywire, false)}
       <p style="margin:15px 0 10px 0;">If you have any questions, reply to this email or contact us at ${rep.email}</p>
       <p>Best regards,<br>
@@ -5202,7 +5233,10 @@ Dear ${studentGreetingName()},
 Thank you for your interest in Oxford International English Schools ${campus}. Please find your quotation below, followed by the steps to enroll.
 
 ${quotationText}
-
+${(function() {
+  const ls = lastCalcData && lastMode === "single" ? lessonSummaryLines(lastCalcData, country) : [];
+  return ls.length ? "\nYOUR LESSONS\n\n" + ls.join("\n") + "\n" : "";
+})()}
 ${enrolStepsText(campus, country, totalWeeks, info.flywire, false)}
 
 If you have any questions, reply to this email or contact us at ${rep.email}
