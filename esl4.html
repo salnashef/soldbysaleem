@@ -248,6 +248,10 @@
   <input type="checkbox" id="is-extension"> Extension <span class="field-hint">(continuing student - no enrolment fee)</span>
 </label>
 
+<label style="font-weight:normal; font-size:13px; margin-bottom:12px;">
+  <input type="checkbox" id="waive-enrolment"> Waive enrolment fee <span class="field-hint">(e.g. promotion or fair waiver)</span>
+</label>
+
 <details id="extras-panel">
   <summary>Optional extras and ancillary fees</summary>
 
@@ -383,6 +387,9 @@
 
 <div class="btn-grid-2" style="margin-top:15px;">
   <button class="btn btn-purple" onclick="showTemplateEmail()">Template Email</button>
+  <button class="btn btn-purple" style="background-color:#534AB7;" onclick="showShortTemplateEmail()">Short Template Email</button>
+</div>
+<div class="btn-grid-2" style="margin-top:5px;">
   <button class="btn btn-clear" style="background-color:#666;" onclick="closeModal()">Close</button>
 </div>
 
@@ -1574,6 +1581,7 @@ function calculateJunior(pkg) {
   const startISO = document.getElementById("junior-start").value || pkg.start;
   const optOutIns = document.getElementById("opt-out-insurance").checked;
   const isExtension = (document.getElementById("is-extension") || {}).checked || false;
+  const waiveEnrol  = (document.getElementById("waive-enrolment") || {}).checked || false;
   const discountInput = parseFloat(document.getElementById("discount").value) || 0;
 
   const nights   = pkg.unit === "nights" ? tier : tier * 7;
@@ -1583,7 +1591,7 @@ function calculateJunior(pkg) {
   const discountAmount = Math.min(packagePrice, packagePrice * (discountInput / 100));
   const tuitionFinal   = packagePrice - discountAmount;
 
-  const regFee = isExtension ? 0 : fees.registration;
+  const regFee = (isExtension || waiveEnrol) ? 0 : fees.registration;
   const insFee = optOutIns ? 0 : nights * fees.insurancePerDay;
 
   /* USA camps charge airport transfers per centre; Canada includes them. */
@@ -1611,7 +1619,7 @@ function calculateJunior(pkg) {
     duration:Math.max(1, weeks), rate:packagePrice, chargedRate:packagePrice,
     netRate:weeks > 0 ? tuitionFinal / weeks : tuitionFinal,
     rateNote:"Package price for " + tier + " " + pkg.unit,
-    onshore:false, isExtension:isExtension,
+    onshore:false, isExtension:isExtension, waiveEnrol:waiveEnrol,
     tuitionBeforeDiscount:packagePrice, discount:discountInput,
     discountAmount:discountAmount, discountLabel:"Discount (" + discountInput + "%)",
     discountShort:"Discount", extraDiscountPct:0, extraDiscountAmount:0, extraDiscountNote:"",
@@ -1747,7 +1755,8 @@ function calculateGeneric(prog) {
 
   /* other fees */
   const isExtension = (document.getElementById("is-extension") || {}).checked || false;
-  const regFee = (pp.skipRegistration || isExtension) ? 0 : registrationFees[country];
+  const waiveEnrol  = (document.getElementById("waive-enrolment") || {}).checked || false;
+  const regFee = (pp.skipRegistration || isExtension || waiveEnrol) ? 0 : registrationFees[country];
   const mat    = calculateMaterialFee(country, campus, duration);
   const matTotal = pp.materialsOverride !== null && pp.materialsOverride !== undefined
     ? pp.materialsOverride : mat.total;
@@ -1777,7 +1786,7 @@ function calculateGeneric(prog) {
     school: isCareerCollege() ? "Career Colleges" : "English Language Schools",
     cat:cat, country:country, campus:campus,
     duration:duration, rate:pp.rate, chargedRate:pp.chargedRate, netRate:netRate,
-    isExtension:isExtension,
+    isExtension:isExtension, waiveEnrol:waiveEnrol,
     rateNote:pp.rateNote, packageWeeks:pp.packageWeeks, onshore:!!pp.onshore,
     fixedRateStart:pp.startDateLabel || null,
     tuitionBeforeDiscount:tuitionBeforeDiscount, discount:discount, discountAmount:discountAmount,
@@ -2328,6 +2337,7 @@ function buildFeeRows(d) {
   }
   if (d.regFee > 0) add("Registration / enrolment", d.regFee, d.junior ? "Registration for individuals" : "Flat");
   else if (d.isExtension) add("Registration / enrolment", 0, "Waived - course extension");
+  else if (d.waiveEnrol) add("Registration / enrolment", 0, "Waived");
   /* Junior packages include course materials in the package price */
   if (!d.junior) add(extraProgs(d).length ? "Course materials (program 1)" : "Course materials", d.matTotal, d.matNote);
   extraProgs(d).forEach(function(x) {
@@ -3452,6 +3462,7 @@ function clearForm() {
   document.getElementById("enrolment-fee").value     = registrationFees[country];
   document.getElementById("opt-out-insurance").checked = false;
   document.getElementById("is-extension").checked = false;
+  document.getElementById("waive-enrolment").checked = false;
   document.getElementById("student-type").value      = "Adult";
   document.getElementById("extra-nights").value      = 0;
   document.getElementById("elective-addon").value    = 0;
@@ -4721,7 +4732,13 @@ function enrolStepsText(campus, country, weeks, flywire, hasPayInfo) {
          steps.map(function(st, i){ return (i + 1) + ". " + st[1]; }).join("\n\n");
 }
 
-function showTemplateEmail() {
+/* Short Template Email: greeting, the quote, How to Enroll steps and signature only.
+   It shares everything with the full template; shortTemplateMode switches the body. */
+let shortTemplateMode = false;
+function showShortTemplateEmail() { shortTemplateMode = true; showTemplateEmailBody(); }
+function showTemplateEmail()      { shortTemplateMode = false; showTemplateEmailBody(); }
+
+function showTemplateEmailBody() {
   const country = document.getElementById("country").value;
   const campus = document.getElementById("campus").value;
   
@@ -4976,8 +4993,26 @@ function showTemplateEmail() {
     </div>
   `;
   
+  if (shortTemplateMode) {
+    content.innerHTML = `
+    <h2 style="color:#534AB7; margin-top:0;">Short Template Email - ${campus}, ${country}</h2>
+    <div id="email-body" style="background:#f0f8ff; padding:15px; border-radius:5px; margin:20px 0; max-height:800px; overflow-y:auto; font-size:12px; line-height:1.6;">
+      <p style="font-weight:normal;">Subject: Your Personalized English Program Quotation - Oxford International ${campus}</p>
+      <p style="font-weight:normal;">Dear ${escapeHTML(studentGreetingName())},</p>
+      <p style="font-weight:normal;">Thank you for your interest in Oxford International English Schools ${campus}. Please find your quotation below, followed by the steps to enroll.</p>
+      ${quotationSection}
+      ${enrolStepsHTML(campus, country, totalWeeks, info.flywire, false)}
+      <p style="margin:15px 0 10px 0;">If you have any questions, reply to this email or contact us at ${rep.email}</p>
+      <p>Best regards,<br>
+      <strong>${rep.name}</strong><br>
+      ${rep.title}<br>
+      Oxford International English Schools - ${campus}</p>
+    </div>
+  `;
+  }
+
   actions.innerHTML = `
-    <button class="btn btn-green" onclick="copyTemplateEmailToClipboard('${campus}', '${country}')" style="width:230px; margin-right:10px;">Copy for Email (with images)</button>
+    <button class="btn btn-green" onclick="copyTemplateEmailToClipboard('${campus}', '${country}')" style="width:230px; margin-right:10px;">${shortTemplateMode ? "Copy for Email" : "Copy for Email (with images)"}</button>
     <button class="btn btn-orange" id="hubspot-copy-btn" onclick="copyForHubspot()" style="width:190px; margin-right:10px;">Copy for HubSpot</button>
     <button class="btn" onclick="copyTemplateEmailPlain('${campus}', '${country}')" style="width:170px; margin-right:10px;">Copy as plain text</button>
     <button class="btn" onclick="closeModal()" style="width:120px;">Close</button>
@@ -5159,13 +5194,31 @@ ${rep.name}
 ${rep.title}
 Oxford International English Schools - ${campus}`;
 
+  const finalText = !shortTemplateMode ? text :
+`Subject: Your Personalized English Program Quotation - Oxford International ${campus}
+
+Dear ${studentGreetingName()},
+
+Thank you for your interest in Oxford International English Schools ${campus}. Please find your quotation below, followed by the steps to enroll.
+
+${quotationText}
+
+${enrolStepsText(campus, country, totalWeeks, info.flywire, false)}
+
+If you have any questions, reply to this email or contact us at ${rep.email}
+
+Best regards,
+${rep.name}
+${rep.title}
+Oxford International English Schools - ${campus}`;
+
   if (plainOnly) {
-    navigator.clipboard.writeText(text).then(function() {
-      alert("Template email copied as plain text.");
+    navigator.clipboard.writeText(finalText).then(function() {
+      alert((shortTemplateMode ? "Short template" : "Template") + " email copied as plain text.");
     });
     return;
   }
-  copyRichEmail(text);
+  copyRichEmail(finalText);
 }
 
 /* Copies the rendered email exactly as shown - images, tables, colours and all.
